@@ -1,8 +1,7 @@
-import { directory, file, command } from "gruops";
 import { homedir } from "node:os";
 
 const root = `${homedir()}/.gruops-demo`;
-export default {
+export default ({ directory, file, command }) => ({
   hosts: ["local"],
   tasks: [
     directory(root),
@@ -11,4 +10,4 @@ export default {
       creates: `${root}/installed`,
     }),
   ],
-};
+});

@@ -32,7 +32,7 @@ const main = switchCase(
     pipe(
       args,
       load,
-      (play) => run({ ...play, check: args.values.check ?? play.check }),
+      run(args.values),
       forEach(({ host, status, name }) =>
         console.log(`${host}  ${status}  ${name}`)
       )

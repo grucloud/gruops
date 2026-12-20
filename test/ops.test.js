@@ -17,6 +17,9 @@ import { promisify } from "node:util";
 import { pipe, pluck, tap, get, callProp } from "riocuru";
 import { run, file, directory, command, copy, systemd } from "gruops";
 
+const apply = run();
+const preview = run({ check: true });
+
 const temp = (t) =>
   pipe(
     tmpdir(),
@@ -43,24 +46,24 @@ const provision = (root) =>
     (tasks) =>
       pipe(
         tasks,
-        () => run({ tasks, check: true }),
+        () => preview({ tasks }),
         status,
         tap((result) =>
           assert.deepEqual(result, ["planned", "planned", "planned"])
         ),
         () => absent(`${root}/a'b`),
         () => absent(`${root}/marker`),
-        () => run({ tasks }),
+        () => apply({ tasks }),
         status,
         tap((result) =>
           assert.deepEqual(result, ["changed", "changed", "changed"])
         ),
         () => `${root}/a'b/message`,
         textIs(content),
-        () => run({ tasks }),
+        () => apply({ tasks }),
         status,
         tap((result) => assert.deepEqual(result, ["ok", "ok", "ok"])),
-        () => run({ tasks: [file(`${root}/a'b/message`, "")] }),
+        () => apply({ tasks: [file(`${root}/a'b/message`, "")] }),
         () => `${root}/a'b/message`,
         textIs("")
       )
@@ -74,7 +77,7 @@ test(
       root,
       () =>
         assert.rejects(
-          run({ tasks: [command("exit 7"), directory(`${root}/late`)] }),
+          apply({ tasks: [command("exit 7"), directory(`${root}/late`)] }),
           /local: command/
         ),
       () => absent(`${root}/late`)
@@ -89,7 +92,7 @@ test(
       () => symlink(root, `${root}/link`),
       () =>
         assert.rejects(
-          run({ tasks: [file(`${root}/link`, "oops")] }),
+          apply({ tasks: [file(`${root}/link`, "oops")] }),
           /local: file/
         )
     )
@@ -99,11 +102,11 @@ test("reject unsafe arguments", () => {
   assert.throws(() => file("relative", ""), /absolute/);
   assert.throws(() => command("bad\0"), /NUL/);
   assert.throws(
-    () => run({ hosts: ["-oProxyCommand=oops"], tasks: [] }),
+    () => apply({ hosts: ["-oProxyCommand=oops"], tasks: [] }),
     /Invalid/
   );
   assert.throws(
-    () => run({ hosts: ["local", "local"], tasks: [] }),
+    () => apply({ hosts: ["local", "local"], tasks: [] }),
     /Duplicate/
   );
 });
@@ -181,10 +184,10 @@ test(
       (tasks) =>
         pipe(
           tasks,
-          () => run({ tasks, check: true }),
+          () => preview({ tasks }),
           () => absent(`${root}/log`),
-          () => run({ tasks }),
-          () => run({ tasks }),
+          () => apply({ tasks }),
+          () => apply({ tasks }),
           () => `${root}/log`,
           textIs("xx")
         )
@@ -198,8 +201,7 @@ const fixture = (name) => (root) =>
 const put = (name, data) => (root) => writeFile(`${root}/${name}`, data);
 const remove = (name) => (root) => rm(`${root}/${name}`);
 const read = (name) => (root) => readFile(`${root}/${name}`);
-const play = `import {systemd} from "${process.cwd()}/src/index.js";
-export default {hosts:["test-linux"], tasks:[systemd({name:"demo",executable:new URL("./exe",import.meta.url),unit:new URL("./unit",import.meta.url)})]}`;
+const play = `export default ({systemd})=>({hosts:["test-linux"], tasks:[systemd({name:"demo",executable:new URL("./exe",import.meta.url),unit:new URL("./unit",import.meta.url)})]})`;
 const setup = pipe(
   temp,
   tap(fixture("ssh")),
@@ -267,7 +269,7 @@ test(
 );
 
 const copyBinary = (root) =>
-  run({ tasks: [copy(`${root}/src`, `${root}/app's file`, { mode: "755" })] });
+  apply({ tasks: [copy(`${root}/src`, `${root}/app's file`, { mode: "755" })] });
 test(
   "copy repairs permissions and then skips the executable",
   pipe(
@@ -294,3 +296,45 @@ test(
 );
 test("reject invalid systemd names", () =>
   assert.throws(() => systemd({ name: "../bad" })));
+
+test(
+  "standalone async factory receives copy and respects --check",
+  pipe(
+    temp,
+    tap(put("input", binary)),
+    tap(
+      put(
+        "play.mjs",
+        `export default async ({copy})=>({
+ tasks:[copy(new URL("./input",import.meta.url),process.env.HOME+"/output")]
+ })`
+      )
+    ),
+    tap(pipe(deploy("--check"), matches(/planned/))),
+    tap((root) => absent(`${root}/output`)),
+    tap(pipe(deploy(), matches(/changed/))),
+    read("output"),
+    (data) => assert.deepEqual(data, binary)
+  )
+);
+
+test(
+  "run accepts a factory and keeps its check setting",
+  pipe(
+    temp,
+    (root) =>
+      apply(({ directory }) => ({
+        check: true,
+        tasks: [directory(`${root}/preview`)],
+      })),
+    status,
+    (result) => assert.deepEqual(result, ["planned"])
+  )
+);
+
+test(
+  "CLI explains invalid factory results",
+  pipe(temp, tap(put("play.mjs", "export default () => undefined;")), (root) =>
+    assert.rejects(pipe(root, deploy()), { code: 1, stderr: /tasks array/ })
+  )
+);

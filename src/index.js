@@ -8,6 +8,8 @@ import {
   tryCatch,
   get,
   isEmpty,
+  isFunction,
+  when,
   forEach,
   eq,
   switchCase,
@@ -17,9 +19,11 @@ import {
   uniq,
   size,
 } from "riocuru";
-import { quote } from "./tasks.js";
-export { copy, systemd } from "./deploy.js";
-export { directory, file, command } from "./tasks.js";
+import { quote, directory, file, command } from "./tasks.js";
+import { copy, systemd } from "./deploy.js";
+export { directory, file, command, copy, systemd };
+
+const operations = Object.freeze({ directory, file, command, copy, systemd });
 
 const exec = promisify(execFile);
 const validateHost = (host) =>
@@ -103,23 +107,31 @@ const runTask =
       )
     );
 
-export const run = ({
-  hosts = ["local"],
-  tasks,
-  check = false,
-  concurrency = 4,
-}) =>
+const runHosts =
+  ({ check: override }) =>
+  ({ hosts = ["local"], tasks, check = false, concurrency = 4 }) =>
+    pipe(
+      hosts,
+      tap((list) => assert(Array.isArray(list), "Provide hosts")),
+      tap((list) => assert(!isEmpty(list), "Provide hosts")),
+      tap((list) =>
+        assert.equal(size(list), pipe(list, uniq, size), "Duplicate host")
+      ),
+      tap(forEach(validateHost)),
+      map.pool(concurrency, (host) =>
+        pipe(tasks, map.series(runTask({ host, check: override ?? check })))
+      ),
+      callProp("flat")
+    );
+
+export const run = ({ check } = {}) =>
   pipe(
-    hosts,
-    tap((list) => assert(Array.isArray(list), "Provide hosts")),
-    tap((list) => assert(!isEmpty(list), "Provide hosts")),
-    tap((list) =>
-      assert.equal(size(list), pipe(list, uniq, size), "Duplicate host")
+    when(isFunction, (factory) => factory(operations)),
+    tap((play) =>
+      assert(
+        Array.isArray(play?.tasks),
+        "Expected a playbook with a tasks array"
+      )
     ),
-    tap(forEach(validateHost)),
-    tap(() => assert(Array.isArray(tasks), "Provide a task array")),
-    map.pool(concurrency, (host) =>
-      pipe(tasks, map.series(runTask({ host, check })))
-    ),
-    callProp("flat")
+    runHosts({ check })
   );

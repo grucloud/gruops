@@ -2,38 +2,44 @@
 
 Configure local machines and SSH hosts with JavaScript. GruOps uses [Riocuru](https://github.com/grucloud/riocuru) to run tasks in order on each host and process several hosts concurrently.
 
-## Try it locally
+## Run a standalone playbook
 
-Use Node.js 22 or later on macOS or Linux. From a checkout, run these commands.
+Use Node.js 22 or later on macOS or Linux. Save the following as `playbook.mjs`. GruOps calls the default export once per run and supplies `directory`, `file`, `command`, `copy` and `systemd`. Destructure the operations you need. The function can also be async.
 
-```sh
-npm ci
-npx gruops --check examples/local.js
-npx gruops examples/local.js
-npx gruops examples/local.js
+```js
+import { homedir } from "node:os";
+
+const root = `${homedir()}/.gruops-demo`;
+export default ({ directory, file, command }) => ({
+  hosts: ["local"],
+  tasks: [
+    directory(root),
+    file(`${root}/message`, "Hello from GruOps!\n"),
+    command('date -u > "$HOME/.gruops-demo/installed"', {
+      creates: `${root}/installed`,
+    }),
+  ],
+});
 ```
 
-The first command after installation previews three changes. The next creates a directory, message and timestamp under `~/.gruops-demo`. On the last run all three tasks should report `ok`.
+Once GruOps is published, run these commands in the directory containing the playbook. `npx` fetches the CLI on demand. You can use the built-in operations without cloning the repository, creating a `package.json` or installing GruOps locally. Any third-party modules you import yourself must be available to the playbook.
+
+```sh
+npx gruops --check playbook.mjs
+npx gruops playbook.mjs
+npx gruops playbook.mjs
+```
+
+The preview reports three planned changes. The first apply creates a directory, message and timestamp under `~/.gruops-demo`. On the second apply all three tasks should report `ok`.
 
 ## Deploy a Linux executable and systemd unit
 
 Build a foreground executable for the target Linux architecture. The example installs it as `/usr/local/bin/myapp` with mode `0755` and installs [myapp.service](examples/myapp.service) as `/etc/systemd/system/myapp.service` with mode `0644`. The unit uses a dynamic unprivileged user and starts at boot.
 
-From a checkout, set the destination and local binary path. Preview first, then apply.
-
-```sh
-export GRUOPS_HOST=root@web1
-export GRUOPS_EXECUTABLE=./dist/myapp-linux-amd64
-npx gruops --check examples/deploy.js
-npx gruops examples/deploy.js
-```
-
-The SSH account needs permission to write both directories and `/run` and control system services. GruOps does not invoke sudo. The target needs systemd, `sha256sum`, `stat`, `chmod` and the standard shell utilities. The binary and unit are read into memory on the controller. Run a single deployment per service at a time.
+Save this as `deploy.mjs` beside `myapp.service`. Replace the SSH destination and executable path with your own.
 
 ```js
-import { systemd } from "gruops";
-
-export default {
+export default ({ systemd }) => ({
   hosts: ["root@web1"],
   tasks: [
     systemd({
@@ -42,8 +48,17 @@ export default {
       unit: new URL("./myapp.service", import.meta.url),
     }),
   ],
-};
+});
 ```
+
+```sh
+npx gruops --check deploy.mjs
+npx gruops deploy.mjs
+```
+
+The [repository example](examples/deploy.js) reads the destination and executable from `GRUOPS_HOST` and `GRUOPS_EXECUTABLE`.
+
+The SSH account needs permission to write both directories and `/run` and control system services. GruOps does not invoke sudo. The target needs systemd, `sha256sum`, `stat`, `chmod` and the standard shell utilities. The binary and unit are read into memory on the controller. Run a single deployment per service at a time.
 
 | Current state | Action |
 | --- | --- |
@@ -56,39 +71,18 @@ export default {
 
 Each transfer compares SHA-256 and mode, sends bytes over stdin and verifies a temporary file before renaming it. Replacement is atomic per file. A failed deployment does not roll back earlier replacements. Pending markers in `/run` let a subsequent run retry failed activation. The final check uses `systemctl is-active`, which does not test application health.
 
-For a standalone upload, use `copy("./dist/myapp", "/usr/local/bin/myapp", { mode: "755" })` from `gruops`. Provide an existing parent directory. The default mode is `"644"`.
+For a standalone upload, destructure `copy` and use `copy("./dist/myapp", "/usr/local/bin/myapp", { mode: "755" })` in the task list. Provide an existing parent directory. The default mode is `"644"`.
 
-## Write a playbook
+## JavaScript API
 
-Install with `npm install gruops` once published. Save this as `playbook.mjs`.
-
-```js
-import { directory, file, command } from "gruops";
-
-export default {
-  hosts: ["local"],
-  tasks: [
-    directory("/tmp/gruops-demo"),
-    file("/tmp/gruops-demo/banner", "Welcome!\n"),
-    command("date -u > /tmp/gruops-demo/installed", {
-      creates: "/tmp/gruops-demo/installed",
-    }),
-  ],
-};
-```
-
-```sh
-npx gruops --check playbook.mjs
-npx gruops playbook.mjs
-```
-
-To run from JavaScript, import the playbook and call `run`.
+For use inside an application, install GruOps with `npm install gruops`. Call `run(options)` to create a reusable stage that accepts a playbook. Use `run()` to keep the playbook’s own settings. Existing playbooks that export a plain object with a `tasks` array also work in the CLI and API.
 
 ```js
 import { run } from "gruops";
 import play from "./playbook.mjs";
 
-const results = await run({ ...play, check: true });
+const preview = run({ check: true });
+const results = await preview(play);
 ```
 
 Each result has a host, task name and status. A matching resource reports `ok`. A difference reports `planned` in check mode or `changed` after a successful apply. Check mode inspects current state without simulating earlier changes. A failed task rejects the run and stops subsequent tasks on that host. Other hosts already in progress may continue. The CLI exits with a nonzero status on failure.
@@ -105,9 +99,17 @@ GruOps uses the system SSH client in batch mode. Configure keys, ports and known
 - `file(path, text)` compares exact UTF-8 content and replaces changed files using a temporary file in the same directory. Create the parent first. Replacement uses the current user and private temporary-file permissions. It does not preserve ownership or mode.
 - `command(script, { creates })` runs a shell script unless the marker already exists. The script must create its own marker. Without a marker, the command runs on every apply.
 
-Use absolute paths. File and directory tasks reject a symbolic link at the destination. Use trusted parent directories. Only run trusted playbooks. Importing a JavaScript module executes its top-level code even in check mode. Keep secrets out of commands and error output.
+Use absolute paths. File and directory tasks reject a symbolic link at the destination. Use trusted parent directories. Only run trusted playbooks. Importing a JavaScript module executes its top-level code and GruOps calls the playbook function even in check mode. Keep secrets out of commands and error output.
 
 ## Development
+
+To run from a checkout before publication, use the local CLI.
+
+```sh
+npm ci
+npx gruops --check examples/local.js
+npm run check
+```
 
 `npm run check` runs ESLint with the recommended eslint-plugin-riocuru rules and the Node test suite. Tests use temporary directories and a local SSH stand-in. Run `npm pack --dry-run` to check the release contents.
 
