@@ -8,9 +8,9 @@ Use Node.js 22 or later on macOS or Linux. From a checkout, run these commands.
 
 ```sh
 npm ci
-node src/cli.js --check examples/local.js
-node src/cli.js examples/local.js
-node src/cli.js examples/local.js
+npx gruops --check examples/local.js
+npx gruops examples/local.js
+npx gruops examples/local.js
 ```
 
 The first command after installation previews three changes. The next creates a directory, message and timestamp under `~/.gruops-demo`. On the last run all three tasks should report `ok`.
@@ -24,8 +24,8 @@ From a checkout, set the destination and local binary path. Preview first, then 
 ```sh
 export GRUOPS_HOST=root@web1
 export GRUOPS_EXECUTABLE=./dist/myapp-linux-amd64
-node src/cli.js --check examples/deploy.js
-node src/cli.js examples/deploy.js
+npx gruops --check examples/deploy.js
+npx gruops examples/deploy.js
 ```
 
 The SSH account needs permission to write both directories and `/run` and control system services. GruOps does not invoke sudo. The target needs systemd, `sha256sum`, `stat`, `chmod` and the standard shell utilities. The binary and unit are read into memory on the controller. Run a single deployment per service at a time.
