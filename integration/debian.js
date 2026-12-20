@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { appendFile, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { execFile } from "node:child_process";
@@ -122,13 +122,18 @@ systemctl is-active --quiet "$unit"
 pid=$(systemctl show "$unit" -p MainPID --value)
 test "$pid" -gt 0
 test "$(sudo -n readlink /proc/$pid/exe)" = "$exe"
-cmp /usr/bin/sleep "$exe"
+sudo -n cmp "/proc/$pid/exe" "$exe"
 test "$(stat -c %a "$exe")" = 755
 test "$(stat -c %a "/etc/systemd/system/$unit")" = 644
 stat -c '%i %y %a' "$exe" "/etc/systemd/system/$unit"
-systemctl show "$unit" -p MainPID -p InvocationID`,
+echo "$pid"
+systemctl show "$unit" -p InvocationID --value`,
   ssh,
-  get("stdout")
+  get("stdout"),
+  callProp("trim"),
+  callProp("split", "\n"),
+  ([binary, unit, pid, invocation]) => ({ binary, unit, pid, invocation }),
+  tap(({ invocation }) => assert.match(invocation, /^[a-f0-9]{32}$/))
 );
 
 const servicePlay =
@@ -143,6 +148,9 @@ const deployService = (expected, options) =>
     assert.deepEqual(actual, [expected])
   );
 
+const applyAndInspect = (expected) =>
+  pipe(tap(deployService(expected)), serviceState);
+
 test(
   "Deploy a Linux executable and systemd unit twice without restarting or replacing files",
   { timeout: 60000 },
@@ -155,9 +163,68 @@ test(
       )
     ),
     all.series([
-      pipe(tap(deployService("changed")), serviceState),
-      pipe(tap(deployService("ok")), serviceState),
+      pipe(
+        tap(deployService("changed")),
+        tap(({ name }) => ssh(`cmp /usr/bin/sleep /usr/local/bin/${name}`)),
+        serviceState
+      ),
+      applyAndInspect("ok"),
     ]),
-    ([before, after]) => assert.equal(after, before)
+    ([before, after]) => assert.deepEqual(after, before)
+  )
+);
+
+// Linux ignores trailing ELF data. Change the bytes without changing ExecStart.
+const updateBinary = ({ executable }) => appendFile(executable, "gruops-v2");
+const updateUnit = ({ unit }) =>
+  appendFile(unit, "\n[Service]\nEnvironment=GRUOPS_REVISION=2\n");
+
+const verifyUpdate = ({ update, verifyProcess, verifyFiles }) =>
+  pipe(
+    all.series([
+      serviceState,
+      pipe(
+        tap(update),
+        tap(deployService("planned", { check: true })),
+        serviceState
+      ),
+      pipe(applyAndInspect("changed"), tap(verifyProcess)),
+      applyAndInspect("ok"),
+    ]),
+    ([before, preview, after, repeat]) => {
+      assert.deepEqual(preview, before);
+      assert.notEqual(after.invocation, before.invocation);
+      assert.notEqual(after.pid, before.pid);
+      verifyFiles(before, after);
+      assert.deepEqual(repeat, after);
+    }
+  );
+
+test(
+  "Restart on binary and unit changes only, never during preview or an unchanged apply",
+  { timeout: 60000 },
+  pipe(
+    serviceFixture,
+    tap(deployService("changed")),
+    tap(
+      verifyUpdate({
+        update: updateBinary,
+        verifyProcess: ({ pid }) =>
+          ssh(`sudo -n tail -c 9 /proc/${pid}/exe | grep -qx gruops-v2`),
+        verifyFiles: (before, after) => {
+          assert.notEqual(after.binary, before.binary);
+          assert.equal(after.unit, before.unit);
+        },
+      })
+    ),
+    verifyUpdate({
+      update: updateUnit,
+      verifyProcess: ({ pid }) =>
+        ssh(`sudo -n grep -zqx GRUOPS_REVISION=2 /proc/${pid}/environ`),
+      verifyFiles: (before, after) => {
+        assert.notEqual(after.unit, before.unit);
+        assert.equal(after.binary, before.binary);
+      },
+    })
   )
 );

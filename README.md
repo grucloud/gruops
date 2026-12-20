@@ -119,6 +119,7 @@ Run `npm run test:debian` with a running Lima instance named `debian`. The tests
 
 - The unprivileged test previews and applies file changes in a temporary directory.
 - The systemd test requires passwordless `sudo` on the guest. It downloads Debian’s `/usr/bin/sleep` to the controller, then deploys it under a unique name with a temporary systemd unit. It verifies that the service is enabled and running. A second deployment must report `ok` and preserve the process ID, systemd invocation ID and file metadata.
+- The update test changes the executable and unit separately. It checks that the service restarts for each change, picks up the new binary or environment variable, and keeps running through previews and unchanged deployments.
 
 The tests remove their temporary files and disable and stop the test service during cleanup. The regular `npm test` suite runs without Lima.
 
