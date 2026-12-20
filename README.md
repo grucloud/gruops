@@ -15,6 +15,49 @@ node src/cli.js examples/local.js
 
 The first command after installation previews three changes. The next creates a directory, message and timestamp under `~/.gruops-demo`. On the last run all three tasks should report `ok`.
 
+## Deploy a Linux executable and systemd unit
+
+Build a foreground executable for the target Linux architecture. The example installs it as `/usr/local/bin/myapp` with mode `0755` and installs [myapp.service](examples/myapp.service) as `/etc/systemd/system/myapp.service` with mode `0644`. The unit uses a dynamic unprivileged user and starts at boot.
+
+From a checkout, set the destination and local binary path. Preview first, then apply.
+
+```sh
+export GRUOPS_HOST=root@web1
+export GRUOPS_EXECUTABLE=./dist/myapp-linux-amd64
+node src/cli.js --check examples/deploy.js
+node src/cli.js examples/deploy.js
+```
+
+The SSH account needs permission to write both directories and `/run` and control system services. GruOps does not invoke sudo. The target needs systemd, `sha256sum`, `stat`, `chmod` and the standard shell utilities. The binary and unit are read into memory on the controller. Run a single deployment per service at a time.
+
+```js
+import { systemd } from "gruops";
+
+export default {
+  hosts: ["root@web1"],
+  tasks: [
+    systemd({
+      name: "myapp",
+      executable: "./dist/myapp-linux-amd64",
+      unit: new URL("./myapp.service", import.meta.url),
+    }),
+  ],
+};
+```
+
+| Current state | Action |
+| --- | --- |
+| No installation | Upload both files, reload systemd, enable and start the unit |
+| Both files match, service enabled and active | No uploads or service changes |
+| Only executable differs | Replace executable and restart |
+| Unit differs | Replace unit, run `daemon-reload` and restart |
+| Files match but service stopped | Start the service |
+| Service disabled | Enable it |
+
+Each transfer compares SHA-256 and mode, sends bytes over stdin and verifies a temporary file before renaming it. Replacement is atomic per file. A failed deployment does not roll back earlier replacements. Pending markers in `/run` let a subsequent run retry failed activation. The final check uses `systemctl is-active`, which does not test application health.
+
+For a standalone upload, use `copy("./dist/myapp", "/usr/local/bin/myapp", { mode: "755" })` from `gruops`. Provide an existing parent directory. The default mode is `"644"`.
+
 ## Write a playbook
 
 Install with `npm install gruops` once published. Save this as `playbook.mjs`.

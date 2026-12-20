@@ -1,6 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  chmod,
+  stat,
   mkdtemp,
   rm,
   readFile,
@@ -12,8 +14,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import { pipe, pluck, tap, get } from "riocuru";
-import { run, file, directory, command } from "gruops";
+import { pipe, pluck, tap, get, callProp } from "riocuru";
+import { run, file, directory, command, copy, systemd } from "gruops";
 
 const temp = (t) =>
   pipe(
@@ -189,3 +191,106 @@ test(
     )
   )
 );
+
+const binary = Buffer.from([0, 255, 10, 13, 128, 39, 0]);
+const fixture = (name) => (root) =>
+  symlink(join(process.cwd(), "test", "fixtures", name), `${root}/${name}`);
+const put = (name, data) => (root) => writeFile(`${root}/${name}`, data);
+const remove = (name) => (root) => rm(`${root}/${name}`);
+const read = (name) => (root) => readFile(`${root}/${name}`);
+const play = `import {systemd} from "${process.cwd()}/src/index.js";
+export default {hosts:["test-linux"], tasks:[systemd({name:"demo",executable:new URL("./exe",import.meta.url),unit:new URL("./unit",import.meta.url)})]}`;
+const setup = pipe(
+  temp,
+  tap(fixture("ssh")),
+  tap(fixture("systemctl")),
+  tap(put("exe", binary)),
+  tap(put("unit", "unit v1")),
+  tap(put("play.mjs", play))
+);
+const deploy =
+  (...args) =>
+  (root) =>
+    pipe(root, cli(...args, `${root}/play.mjs`));
+const events = (expected) =>
+  pipe(read("events"), callProp("toString"), (actual) =>
+    assert.equal(actual, expected)
+  );
+const initial = "upload\nupload\nreload\nenable\nrestart\n";
+test(
+  "systemd dry run, binary transfer, repeat, drift and stopped service",
+  pipe(
+    setup,
+    tap(pipe(deploy("--check"), matches(/planned/))),
+    tap((root) => absent(`${root}/events`)),
+    tap(pipe(deploy(), matches(/changed/))),
+    tap(pipe(read("demo"), (data) => assert.deepEqual(data, binary))),
+    tap(pipe(deploy(), matches(/ok/))),
+    tap(events(initial)),
+    tap(put("events", "")),
+    tap(put("exe", "v2")),
+    tap(deploy()),
+    tap(events("upload\nrestart\n")),
+    tap(put("events", "")),
+    tap(put("unit", "unit v2")),
+    tap(deploy()),
+    tap(events("upload\nreload\nrestart\n")),
+    tap(put("events", "")),
+    tap(remove("active")),
+    tap(deploy()),
+    events("start\n")
+  )
+);
+test(
+  "failed restart is retried without re-uploading",
+  pipe(
+    setup,
+    tap(put("fail", "")),
+    tap((root) => assert.rejects(pipe(root, deploy()), /systemd demo/)),
+    tap(remove("fail")),
+    tap(deploy()),
+    events(initial + "reload\nrestart\n")
+  )
+);
+
+test(
+  "a truncated upload leaves the installed executable intact",
+  pipe(
+    setup,
+    tap(deploy()),
+    tap(put("exe", "next")),
+    tap(put("truncate", "")),
+    tap((root) => assert.rejects(pipe(root, deploy()), /systemd demo/)),
+    read("demo"),
+    (data) => assert.deepEqual(data, binary)
+  )
+);
+
+const copyBinary = (root) =>
+  run({ tasks: [copy(`${root}/src`, `${root}/app's file`, { mode: "755" })] });
+test(
+  "copy repairs permissions and then skips the executable",
+  pipe(
+    temp,
+    tap(put("src", binary)),
+    tap(copyBinary),
+    tap((root) => chmod(`${root}/app's file`, 0o600)),
+    tap(
+      pipe(copyBinary, status, (result) =>
+        assert.deepEqual(result, ["changed"])
+      )
+    ),
+    tap(
+      pipe(
+        (root) => stat(`${root}/app's file`),
+        get("mode"),
+        (mode) => assert.equal(mode & 0o777, 0o755)
+      )
+    ),
+    copyBinary,
+    status,
+    (result) => assert.deepEqual(result, ["ok"])
+  )
+);
+test("reject invalid systemd names", () =>
+  assert.throws(() => systemd({ name: "../bad" })));

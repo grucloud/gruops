@@ -1,0 +1,15 @@
+#!/bin/sh
+set -eu
+case "$1" in
+  is-enabled) test -e enabled ;;
+  is-active) test -e active ;;
+  enable) echo enable >> events; touch enabled ;;
+  daemon-reload) echo reload >> events ;;
+  restart|start)
+    echo "$1" >> events
+    test ! -e fail
+    test -x demo
+    test -f demo.service
+    touch active ;;
+  *) exit 1 ;;
+esac

@@ -1,0 +1,13 @@
+[Unit]
+Description=My application
+After=network.target
+
+[Service]
+Type=exec
+DynamicUser=yes
+ExecStart=/usr/local/bin/myapp
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

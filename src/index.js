@@ -17,39 +17,51 @@ import {
   uniq,
   size,
 } from "riocuru";
+import { quote } from "./tasks.js";
+export { copy, systemd } from "./deploy.js";
 export { directory, file, command } from "./tasks.js";
 
 const exec = promisify(execFile);
 const validateHost = (host) =>
   assert.match(host, /^(?:[\w.][\w.-]*@)?[\w][\w.:-]*$/, "Invalid SSH host");
 
-const start = switchCase(
-  eq(identity, "local"),
-  () => ({ job: exec("sh", ["-s"]) }),
-  (host) => ({
-    job: exec("ssh", [
-      "-T",
-      "-o",
-      "BatchMode=yes",
-      "-o",
-      "ConnectTimeout=10",
-      host,
-      "sh -s",
-    ]),
-  })
-);
-
-// Keep file contents off the command line. A closed pipe is reported by execFile.
-const execute = (host) => (script) =>
+const start = ({ host, command }) =>
   pipe(
     host,
+    switchCase(
+      eq(identity, "local"),
+      () => ({ job: exec("sh", ["-c", command]) }),
+      (destination) => ({
+        job: exec("ssh", [
+          "-T",
+          "-o",
+          "BatchMode=yes",
+          "-o",
+          "ConnectTimeout=10",
+          destination,
+          command,
+        ]),
+      })
+    )
+  );
+
+const execute = ({ host, command, input }) =>
+  pipe(
+    { host, command },
     start,
     tap(({ job }) => {
       job.child.stdin.on("error", noop);
-      job.child.stdin.end(script);
+      job.child.stdin.end(input);
     }),
     get("job")
   );
+
+const shellFor = (host) => (script) =>
+  execute({ host, command: "sh -s", input: script });
+const uploadFor =
+  (host) =>
+  ({ script, input }) =>
+    execute({ host, command: `sh -c ${quote(script)}`, input });
 
 const scriptFor =
   (check) =>
@@ -67,8 +79,16 @@ const runTask =
       task,
       tryCatch(
         pipe(
-          scriptFor(check),
-          execute(host),
+          switchCase(
+            get("perform"),
+            ({ perform }) =>
+              perform({
+                shell: shellFor(host),
+                upload: uploadFor(host),
+                check,
+              }),
+            pipe(scriptFor(check), shellFor(host))
+          ),
           switchCase(pipe(get("stdout"), isEmpty), "ok", () =>
             pipe(check, switchCase(identity, "planned", "changed"))
           ),

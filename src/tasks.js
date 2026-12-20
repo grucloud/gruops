@@ -9,13 +9,13 @@ import {
   eq,
 } from "riocuru";
 
-const quote = pipe(
+export const quote = pipe(
   tap((value) => assert(isString(value), "Expected text")),
   tap((value) => assert(!value.includes("\0"), "NUL in task argument")),
   callProp("replaceAll", "'", "'\\''"),
   (value) => `'${value}'`
 );
-const target = pipe(
+export const target = pipe(
   tap((value) =>
     assert(
       /^\/.*[^/]$/.test(value),
