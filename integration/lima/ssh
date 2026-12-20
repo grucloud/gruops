@@ -1,2 +1,9 @@
 #!/bin/sh
-exec /usr/bin/ssh -F "${LIMA_HOME:-$HOME/.lima}/debian/ssh.config" "$@"
+set -eu
+config="${LIMA_HOME:-$HOME/.lima}/debian/ssh.config"
+
+# Only the systemd test requests this alias. Keep ordinary SSH tests unprivileged.
+if [ "$#" -eq 7 ] && [ "$6" = lima-debian-sudo ]; then
+  exec /usr/bin/ssh -F "$config" "$1" "$2" "$3" "$4" "$5" lima-debian "sudo -n $7"
+fi
+exec /usr/bin/ssh -F "$config" "$@"
