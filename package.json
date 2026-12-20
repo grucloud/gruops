@@ -1,0 +1,47 @@
+{
+  "name": "gruops",
+  "version": "0.1.0",
+  "description": "Declarative host configuration in JavaScript over SSH or locally",
+  "type": "module",
+  "exports": "./src/index.js",
+  "bin": {
+    "gruops": "src/cli.js"
+  },
+  "files": [
+    "src",
+    "examples"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "license": "MIT",
+  "author": "Frederic Heem",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/grucloud/gruops.git"
+  },
+  "keywords": [
+    "automation",
+    "ssh",
+    "configuration-management",
+    "devops",
+    "riocuru"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "test": "node --test",
+    "lint": "eslint . --max-warnings 0",
+    "check": "npm run lint && npm test",
+    "prepack": "npm run check"
+  },
+  "dependencies": {
+    "riocuru": "^0.7.0"
+  },
+  "devDependencies": {
+    "eslint": "^10.0.0",
+    "eslint-plugin-riocuru": "^0.32.0",
+    "prettier": "2.8.8"
+  }
+}
