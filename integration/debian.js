@@ -1,3 +1,4 @@
+import { assertMatch } from "../src/assertions.js";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { appendFile, mkdtemp, rm, writeFile } from "node:fs/promises";
@@ -25,7 +26,7 @@ const setup = (t) =>
     ssh,
     get("stdout"),
     callProp("trim"),
-    tap((root) => assert.match(root, /^\/tmp\/gruops\.[a-zA-Z0-9]{10}$/)),
+    tap(assertMatch(/^\/tmp\/gruops\.[a-zA-Z0-9]{10}$/)),
     tap((root) => t.after(() => ssh(`rm -rf -- '${root}'`)))
   );
 

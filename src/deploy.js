@@ -1,4 +1,4 @@
-import assert from "node:assert/strict";
+import { assertMatch } from "./assertions.js";
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import {
@@ -77,11 +77,12 @@ const transfer =
     );
 
 const artifact = ({ source, path, mode, pending }) =>
-  pipe(
+  pipe(mode, tap(assertMatch(/^[0-7]{3}$/)), () => ({
+    source,
+    path,
     mode,
-    tap((value) => assert.match(value, /^[0-7]{3}$/)),
-    () => ({ source, path, mode, pending })
-  );
+    pending,
+  }));
 
 export const copy = taskOptions(
   ([source, path, options]) => ({ ...options, source, path }),
@@ -141,11 +142,7 @@ const deploy =
     );
 
 export const systemd = ({ name, executable, unit }) =>
-  pipe(
-    name,
-    tap((value) => assert.match(value, /^[a-zA-Z0-9_][a-zA-Z0-9_.-]*$/)),
-    () => ({
-      name: `systemd ${name}.service`,
-      perform: deploy({ name, executable, unit }),
-    })
-  );
+  pipe(name, tap(assertMatch(/^[a-zA-Z0-9_][a-zA-Z0-9_.-]*$/)), () => ({
+    name: `systemd ${name}.service`,
+    perform: deploy({ name, executable, unit }),
+  }));

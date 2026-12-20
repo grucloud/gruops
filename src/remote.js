@@ -1,4 +1,4 @@
-import assert from "node:assert/strict";
+import { assertMatch } from "./assertions.js";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -51,7 +51,7 @@ const remoteDirectory = ({ execute, run }) =>
     execute,
     get("stdout"),
     callProp("trim"),
-    tap((path) => assert.match(path, /^\/tmp\/gruops\.[A-Za-z0-9]{10}$/)),
+    tap(assertMatch(/^\/tmp\/gruops\.[A-Za-z0-9]{10}$/)),
     tryCatch(run, undefined, cleanup(execute))
   );
 

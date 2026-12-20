@@ -28,6 +28,11 @@ import {
   httpCheck,
 } from "gruops";
 
+const assertEqual = (expected) => (actual) => assert.equal(actual, expected);
+
+const assertDeepEqual = (expected) => (actual) =>
+  assert.deepEqual(actual, expected);
+
 const apply = run();
 const preview = run({ check: true });
 
@@ -42,12 +47,8 @@ const status = pluck("status");
 const content = "a'\n$(exit 9) `false` $HOME ☃";
 const absent = (path) => assert.rejects(access(path), { code: "ENOENT" });
 const textIs = (expected) =>
-  pipe(
-    (path) => readFile(path, "utf8"),
-    (actual) => assert.equal(actual, expected)
-  );
-const expectStatus = (expected) =>
-  pipe(status, (result) => assert.deepEqual(result, expected));
+  pipe((path) => readFile(path, "utf8"), assertEqual(expected));
+const expectStatus = (expected) => pipe(status, assertDeepEqual(expected));
 const provision = (root) =>
   pipe(
     root,
@@ -273,9 +274,7 @@ const deploy =
   (root) =>
     pipe(root, cli(...args, `${root}/play.mjs`));
 const events = (expected) =>
-  pipe(read("events"), callProp("toString"), (actual) =>
-    assert.equal(actual, expected)
-  );
+  pipe(read("events"), callProp("toString"), assertEqual(expected));
 const initial = "upload\nupload\nreload\nenable\nrestart\n";
 test(
   "systemd dry run, binary transfer, repeat, drift and stopped service",
@@ -284,7 +283,7 @@ test(
     tap(pipe(deploy("--check"), matches(/planned/))),
     tap(pipe(append("/events"), absent)),
     tap(pipe(deploy(), matches(/changed/))),
-    tap(pipe(read("demo"), (data) => assert.deepEqual(data, binary))),
+    tap(pipe(read("demo"), assertDeepEqual(binary))),
     tap(pipe(deploy(), matches(/ok/))),
     tap(events(initial)),
     tap(put("events", "")),
@@ -322,7 +321,7 @@ test(
     tap(put("truncate", "")),
     tap((root) => assert.rejects(pipe(root, deploy()), /systemd demo/)),
     read("demo"),
-    (data) => assert.deepEqual(data, binary)
+    assertDeepEqual(binary)
   )
 );
 
@@ -372,7 +371,7 @@ test(
     tap(pipe(append("/output"), absent)),
     tap(pipe(deploy(), matches(/changed/))),
     read("output"),
-    (data) => assert.deepEqual(data, binary)
+    assertDeepEqual(binary)
   )
 );
 

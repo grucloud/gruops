@@ -38,13 +38,15 @@ const optional = tryCatch(
   switchCase(eq(get("code"), "ENOENT"), "", (error) => Promise.reject(error))
 );
 
+const readUInt32BE = (bytes) => (offset) => bytes.readUInt32BE(offset);
+
 // Native createPrivateKey accepts PKCS#8. Lima uses the single-key,
 // unencrypted OpenSSH Ed25519 container instead.
 const readField = ({ bytes, cursor }) =>
   pipe(cursor, get("offset"), (start) =>
     pipe(
       start,
-      (n) => bytes.readUInt32BE(n),
+      readUInt32BE(bytes),
       tap((length) => {
         cursor.offset += 4 + length;
         assert(cursor.offset <= bytes.length, "Truncated OpenSSH identity");
