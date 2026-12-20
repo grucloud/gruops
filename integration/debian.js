@@ -1,8 +1,9 @@
 import { assertMatch } from "../src/assertions.js";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { appendFile, mkdtemp, rm, writeFile } from "node:fs/promises";
-import { homedir, tmpdir } from "node:os";
+import { appendFile, writeFile } from "node:fs/promises";
+import { homedir } from "node:os";
+import { temp } from "../test-support/temp.js";
 import { join } from "node:path";
 import { withClient } from "../src/ssh.js";
 import test from "node:test";
@@ -80,10 +81,8 @@ test(
 
 const serviceFixture = (t) =>
   pipe(
-    tmpdir(),
-    (base) => join(base, "gruops-"),
-    mkdtemp,
-    tap((dir) => t.after(() => rm(dir, { recursive: true, force: true }))),
+    t,
+    temp,
     (dir) => ({
       name: `gruops-test-${randomUUID()}`,
       executable: join(dir, "sleep"),

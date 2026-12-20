@@ -6,14 +6,14 @@ import assert from "node:assert/strict";
 import {
   chmod,
   stat,
-  mkdtemp,
   rm,
   readFile,
   access,
   symlink,
   writeFile,
 } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { temp } from "../test-support/temp.js";
+import { readWithEncoding } from "../src/files.js";
 import { join } from "node:path";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
@@ -36,18 +36,15 @@ const assertDeepEqual = (expected) => (actual) =>
 const apply = run();
 const preview = run({ check: true });
 
-const temp = (t) =>
-  pipe(
-    tmpdir(),
-    (base) => join(base, "gruops-"),
-    mkdtemp,
-    tap((root) => t.after(() => rm(root, { recursive: true, force: true })))
-  );
+const waitFor = (event) => (server) => once(server, event);
+
+const setMode = (mode) => (path) => chmod(path, mode);
+
 const status = pluck("status");
 const content = "a'\n$(exit 9) `false` $HOME ☃";
 const absent = (path) => assert.rejects(access(path), { code: "ENOENT" });
 const textIs = (expected) =>
-  pipe((path) => readFile(path, "utf8"), assertEqual(expected));
+  pipe(readWithEncoding("utf8"), assertEqual(expected));
 const expectStatus = (expected) => pipe(status, assertDeepEqual(expected));
 const provision = (root) =>
   pipe(
@@ -335,7 +332,7 @@ test(
     temp,
     tap(put("src", binary)),
     tap(copyBinary),
-    tap((root) => chmod(`${root}/app's file`, 0o600)),
+    tap(pipe(append("/app's file"), setMode(0o600))),
     tap(
       pipe(copyBinary, status, (result) =>
         assert.deepEqual(result, ["changed"])
@@ -418,7 +415,7 @@ test(
       })
     ),
     tap(modeIs(0o640)),
-    tap((path) => chmod(path, 0o600)),
+    tap(setMode(0o600)),
     tap(
       checkFile({
         runner: preview,
@@ -509,7 +506,7 @@ const httpFixture = (t) =>
       ),
     tap((server) => t.after(() => server.close())),
     callProp("listen", 0, "127.0.0.1"),
-    tap((server) => once(server, "listening")),
+    tap(waitFor("listening")),
     (server) => `http://127.0.0.1:${server.address().port}/health`
   );
 

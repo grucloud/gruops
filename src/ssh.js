@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { createHash, createPrivateKey, createPublicKey } from "node:crypto";
 import { homedir } from "node:os";
-import { readFile } from "node:fs/promises";
+import { readWithEncoding } from "./files.js";
 import { client } from "@grucloud/ssh";
 import {
   pipe,
@@ -31,7 +31,7 @@ const expand = when(
   (path) => homedir() + path.slice(1)
 );
 
-const readText = pipe(expand, (path) => readFile(path, "utf8"));
+const readText = pipe(expand, readWithEncoding("utf8"));
 
 const optional = tryCatch(
   readText,
