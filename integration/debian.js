@@ -16,7 +16,8 @@ const sshConfig = join(
 );
 const connection = { host, sshConfig };
 
-const ssh = (script) => withClient(connection, callProp("execute", script));
+const ssh = (script) =>
+  withClient({ options: connection, run: callProp("execute", script) });
 
 const setup = (t) =>
   pipe(
@@ -39,11 +40,15 @@ const deploy =
     hosts: [connection],
     tasks: [
       directory(`${root}/app`),
-      file(`${root}/app/message`, "hello Debian\n", {
+      file({
+        path: `${root}/app/message`,
+        content: "hello Debian\n",
         mode: "640",
         createOnly: true,
       }),
-      copy(new URL("../src/cli.js", import.meta.url), `${root}/app/cli`, {
+      copy({
+        source: new URL("../src/cli.js", import.meta.url),
+        path: `${root}/app/cli`,
         mode: "755",
       }),
     ],
@@ -81,10 +86,13 @@ const serviceFixture = (t) =>
       executable: join(dir, "sleep"),
       unit: join(dir, "sleep.service"),
     }),
-    tap(({ executable }) =>
-      withClient(
-        connection,
-        callProp("download", { from: "/usr/bin/sleep", to: executable })
+    tap(
+      pipe(
+        ({ executable }) => ({
+          options: connection,
+          run: callProp("download", { from: "/usr/bin/sleep", to: executable }),
+        }),
+        withClient
       )
     ),
     tap(({ name, unit }) =>
@@ -147,20 +155,20 @@ const servicePlay =
     tasks: [systemd(options)],
   });
 
-const deployService = (expected, options) =>
+const deployService = ({ expected, options }) =>
   pipe(servicePlay, run(options), pluck("status"), (actual) =>
     assert.deepEqual(actual, [expected])
   );
 
 const applyAndInspect = (expected) =>
-  pipe(tap(deployService(expected)), serviceState);
+  pipe(tap(deployService({ expected })), serviceState);
 
 test(
   "Deploy a Linux executable and systemd unit twice without restarting or replacing files",
   { timeout: 60000 },
   pipe(
     serviceFixture,
-    tap(deployService("planned", { check: true })),
+    tap(deployService({ expected: "planned", options: { check: true } })),
     tap(({ name }) =>
       ssh(
         `test ! -e /usr/local/bin/${name} && test ! -e /etc/systemd/system/${name}.service`
@@ -168,7 +176,7 @@ test(
     ),
     all.series([
       pipe(
-        tap(deployService("changed")),
+        tap(deployService({ expected: "changed" })),
         tap(({ name }) => ssh(`cmp /usr/bin/sleep /usr/local/bin/${name}`)),
         serviceState
       ),
@@ -190,7 +198,7 @@ const verifyUpdate = ({ update, verifyProcess, verifyFiles }) =>
       serviceState,
       pipe(
         tap(update),
-        tap(deployService("planned", { check: true })),
+        tap(deployService({ expected: "planned", options: { check: true } })),
         serviceState
       ),
       pipe(applyAndInspect("changed"), tap(verifyProcess)),
@@ -200,7 +208,7 @@ const verifyUpdate = ({ update, verifyProcess, verifyFiles }) =>
       assert.deepEqual(preview, before);
       assert.notEqual(after.invocation, before.invocation);
       assert.notEqual(after.pid, before.pid);
-      verifyFiles(before, after);
+      verifyFiles({ before, after });
       assert.deepEqual(repeat, after);
     }
   );
@@ -210,13 +218,13 @@ test(
   { timeout: 60000 },
   pipe(
     serviceFixture,
-    tap(deployService("changed")),
+    tap(deployService({ expected: "changed" })),
     tap(
       verifyUpdate({
         update: updateBinary,
         verifyProcess: ({ pid }) =>
           ssh(`sudo -n tail -c 9 /proc/${pid}/exe | grep -qx gruops-v2`),
-        verifyFiles: (before, after) => {
+        verifyFiles: ({ before, after }) => {
           assert.notEqual(after.binary, before.binary);
           assert.equal(after.unit, before.unit);
         },
@@ -226,7 +234,7 @@ test(
       update: updateUnit,
       verifyProcess: ({ pid }) =>
         ssh(`sudo -n grep -zqx GRUOPS_REVISION=2 /proc/${pid}/environ`),
-      verifyFiles: (before, after) => {
+      verifyFiles: ({ before, after }) => {
         assert.notEqual(after.unit, before.unit);
         assert.equal(after.binary, before.binary);
       },

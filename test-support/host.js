@@ -28,7 +28,7 @@ const rebase = pipe(
   callProp("replaceAll", "/run/gruops-", "./gruops-"),
   callProp("replaceAll", "systemctl ", "./systemctl ")
 );
-const execute = (root, input, script) =>
+const execute = ({ root, input, script }) =>
   pipe(
     () => ({ job: exec("sh", ["-c", script], { cwd: root }) }),
     tap(({ job }) => job.child.stdin.end(input)),
@@ -46,20 +46,21 @@ const install = (root) => (files) => (command) =>
         switchCase(
           eq(identity, upload),
           () =>
-            execute(
+            execute({
               root,
-              files.get(directory + "/input"),
-              "echo upload >> events\n" +
+              input: files.get(directory + "/input"),
+              script:
+                "echo upload >> events\n" +
                 script.replace(
                   'cat > "$tmp"',
                   'if [ -e truncate ]; then head -c 1; else cat; fi > "$tmp"'
-                )
-            ),
-          () => execute(root, "", script)
+                ),
+            }),
+          () => execute({ root, input: "", script })
         )
       )
   );
-const respond = (state, handler) =>
+const respond = ({ state, handler }) =>
   tryCatch(
     switchCase(
       eq(identity, makeDirectory),
@@ -73,12 +74,12 @@ const respond = (state, handler) =>
     ),
     (error) => ({ code: 1, stderr: error.message })
   );
-const start = (t, handler, state = {}) =>
+const start = ({ t, handler, state = {} }) =>
   pipe(
     () => ({ username: "ops", exec: (command) => state.exec(command) }),
     testServer,
     tap((server) => {
-      state.exec = respond(server, handler);
+      state.exec = respond({ state: server, handler });
       t.after(() => server.close());
       t.after(() =>
         assert.equal(server.files.size, 0, "Uncleaned SFTP staging files")
@@ -86,17 +87,19 @@ const start = (t, handler, state = {}) =>
     }),
     get("options")
   )();
-export const systemHost = (t, root) => start(t, install(root));
-export const commandHost = (t, sudo) =>
-  start(t, (files) =>
-    pipe(
-      tap((actual) => {
-        assert.equal(
-          actual,
-          pipe(sudo, switchCase(Boolean, "sudo -n ", "")) + runScript
-        );
-        assert.match(files.get(directory + "/task").toString(), /true/);
-      }),
-      () => ({ stdout: "changed" })
-    )
-  );
+export const systemHost = ({ t, root }) => start({ t, handler: install(root) });
+export const commandHost = ({ t, sudo }) =>
+  start({
+    t,
+    handler: (files) =>
+      pipe(
+        tap((actual) => {
+          assert.equal(
+            actual,
+            pipe(sudo, switchCase(Boolean, "sudo -n ", "")) + runScript
+          );
+          assert.match(files.get(directory + "/task").toString(), /true/);
+        }),
+        () => ({ stdout: "changed" })
+      ),
+  });

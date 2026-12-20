@@ -13,7 +13,7 @@ import {
   isEmpty,
   some,
 } from "riocuru";
-import { target } from "./tasks.js";
+import { target, taskOptions } from "./tasks.js";
 
 const digest = (input) =>
   pipe(
@@ -78,11 +78,14 @@ const artifact = ({ source, path, mode, pending }) =>
     () => ({ source, path, mode, pending })
   );
 
-export const copy = (source, path, { mode = "644" } = {}) => ({
-  name: `copy ${path}`,
-  perform: (context) =>
-    pipe({ source, path, mode }, artifact, inspect, transfer(context)),
-});
+export const copy = taskOptions(
+  ([source, path, options]) => ({ ...options, source, path }),
+  ({ source, path, mode = "644" }) => ({
+    name: `copy ${path}`,
+    perform: (context) =>
+      pipe({ source, path, mode }, artifact, inspect, transfer(context)),
+  })
+);
 
 const reconcile = ({ name, check, dirty }) => `set -eu
 unit=${name}.service

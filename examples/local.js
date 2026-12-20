@@ -5,8 +5,9 @@ export default ({ directory, file, command }) => ({
   hosts: ["local"],
   tasks: [
     directory(root),
-    file(`${root}/message`, "Hello from GruOps!\n"),
-    command('date -u > "$HOME/.gruops-demo/installed"', {
+    file({ path: `${root}/message`, content: "Hello from GruOps!\n" }),
+    command({
+      script: 'date -u > "$HOME/.gruops-demo/installed"',
       creates: `${root}/installed`,
     }),
   ],

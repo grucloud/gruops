@@ -159,7 +159,7 @@ test(
     matches(/ok/)
   )
 );
-const cliHosts = (root, one, two) =>
+const cliHosts = ({ root, one, two }) =>
   pipe(
     () =>
       writeFile(
@@ -194,11 +194,14 @@ const cliHosts = (root, one, two) =>
 test("SSH keeps config and sudo per host and reports names in order", (t) =>
   pipe(t, temp, (root) =>
     pipe(
-      () => commandHost(t, false),
+      () => ({ t, sudo: false }),
+      commandHost,
       (one) =>
         pipe(
-          () => commandHost(t, true),
-          (two) => cliHosts(root, one, two)
+          () => ({ t, sudo: true }),
+          commandHost,
+          (two) => ({ root, one, two }),
+          cliHosts
         )()
     )()
   ));
@@ -257,7 +260,8 @@ const setup = (t) =>
     tap(put("unit", "unit v1")),
     tap((root) =>
       pipe(
-        () => systemHost(t, root),
+        () => ({ t, root }),
+        systemHost,
         play,
         (source) => writeFile(root + "/play.mjs", source)
       )()
@@ -396,7 +400,7 @@ test(
 
 const modeIs = (expected) =>
   pipe(stat, get("mode"), (mode) => assert.equal(mode & 0o777, expected));
-const checkFile = (runner, expected, content, options) =>
+const checkFile = ({ runner, expected, content, options }) =>
   pipe(
     (path) => ({ tasks: [file(path, content, options)] }),
     runner,
@@ -407,14 +411,40 @@ test(
   pipe(
     temp,
     append("/config"),
-    tap(checkFile(apply, "changed", "settings", { mode: "640" })),
+    tap(
+      checkFile({
+        runner: apply,
+        expected: "changed",
+        content: "settings",
+        options: { mode: "640" },
+      })
+    ),
     tap(modeIs(0o640)),
     tap((path) => chmod(path, 0o600)),
-    tap(checkFile(preview, "planned", "settings", { mode: "640" })),
+    tap(
+      checkFile({
+        runner: preview,
+        expected: "planned",
+        content: "settings",
+        options: { mode: "640" },
+      })
+    ),
     tap(modeIs(0o600)),
-    tap(checkFile(apply, "changed", "settings", { mode: "640" })),
+    tap(
+      checkFile({
+        runner: apply,
+        expected: "changed",
+        content: "settings",
+        options: { mode: "640" },
+      })
+    ),
     tap(modeIs(0o640)),
-    checkFile(apply, "ok", "settings", { mode: "640" })
+    checkFile({
+      runner: apply,
+      expected: "ok",
+      content: "settings",
+      options: { mode: "640" },
+    })
   )
 );
 test(
@@ -422,16 +452,35 @@ test(
   pipe(
     temp,
     append("/config"),
-    tap(checkFile(preview, "planned", assert.fail, { createOnly: true })),
+    tap(
+      checkFile({
+        runner: preview,
+        expected: "planned",
+        content: assert.fail,
+        options: { createOnly: true },
+      })
+    ),
     tap(absent),
     tap(
-      checkFile(apply, "changed", () => "original", {
-        mode: "600",
-        createOnly: true,
+      checkFile({
+        runner: apply,
+        expected: "changed",
+        content: () => "original",
+        options: {
+          mode: "600",
+          createOnly: true,
+        },
       })
     ),
     tap(modeIs(0o600)),
-    tap(checkFile(apply, "ok", assert.fail, { mode: "644", createOnly: true })),
+    tap(
+      checkFile({
+        runner: apply,
+        expected: "ok",
+        content: assert.fail,
+        options: { mode: "644", createOnly: true },
+      })
+    ),
     tap(modeIs(0o600)),
     textIs("original")
   )
@@ -486,7 +535,8 @@ test(
 
 test("SSH rejects a mismatched pinned host key before running tasks", (t) =>
   pipe(
-    () => commandHost(t, false),
+    () => ({ t, sudo: false }),
+    commandHost,
     (options) =>
       assert.rejects(
         apply({
@@ -498,3 +548,34 @@ test("SSH rejects a mismatched pinned host key before running tasks", (t) =>
         /Untrusted SSH host key/
       )
   )());
+
+test(
+  "named and positional task options produce the same deployment",
+  pipe(temp, (root) =>
+    pipe(
+      root,
+      tap(put("source", binary)),
+      () => ({
+        tasks: [
+          file({ path: root + "/config", content, mode: "640" }),
+          copy({ source: root + "/source", path: root + "/dest", mode: "755" }),
+          command({
+            script: `touch "${root}/marker"`,
+            creates: root + "/marker",
+          }),
+        ],
+      }),
+      apply,
+      expectStatus(["changed", "changed", "changed"]),
+      () => ({
+        tasks: [
+          file(root + "/config", content, { mode: "640" }),
+          copy(root + "/source", root + "/dest", { mode: "755" }),
+          command("exit 1", { creates: root + "/marker" }),
+        ],
+      }),
+      apply,
+      expectStatus(["ok", "ok", "ok"])
+    )
+  )
+);

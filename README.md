@@ -14,8 +14,9 @@ export default ({ directory, file, command }) => ({
   hosts: ["local"],
   tasks: [
     directory(root),
-    file(`${root}/message`, "Hello from GruOps!\n"),
-    command('date -u > "$HOME/.gruops-demo/installed"', {
+    file({ path: `${root}/message`, content: "Hello from GruOps!\n" }),
+    command({
+      script: 'date -u > "$HOME/.gruops-demo/installed"',
       creates: `${root}/installed`,
     }),
   ],
@@ -71,7 +72,7 @@ The SSH account needs permission to write both directories and `/run` and contro
 
 Each transfer compares SHA-256 and mode, sends remote artifacts over SFTP and verifies a temporary file before renaming it. Replacement is atomic per file. A failed deployment does not roll back earlier replacements. Pending markers in `/run` let a subsequent run retry failed activation. The final check uses `systemctl is-active`, which does not test application health.
 
-For a standalone upload, destructure `copy` and use `copy("./dist/myapp", "/usr/local/bin/myapp", { mode: "755" })` in the task list. Provide an existing parent directory. The default mode is `"644"`.
+For a standalone upload, destructure `copy` and use `copy({ source: "./dist/myapp", path: "/usr/local/bin/myapp", mode: "755" })` in the task list. Provide an existing parent directory. The default mode is `"644"`.
 
 ## JavaScript API
 
@@ -119,9 +120,11 @@ export default ({ command }) => ({
 ## Task behavior
 
 - `directory(path)` creates missing parents. Existing directories keep their permissions.
-- `file(path, text, { mode, createOnly })` compares UTF-8 content and atomically replaces changed files. Create the parent first. An optional three-digit octal string such as `"640"` sets permissions. Permission-only corrections use `chmod`. Without an explicit mode, new or replaced files use private temporary-file permissions. Replacement uses the connected user or root under sudo.
+- `file({ path, content, mode, createOnly })` compares UTF-8 content and atomically replaces changed files. Create the parent first. An optional three-digit octal string such as `"640"` sets permissions. Permission-only corrections use `chmod`. Without an explicit mode, new or replaced files use private temporary-file permissions. Replacement uses the connected user or root under sudo.
 - `httpCheck({ url, status, retries })` runs a GET using `curl` on the target and expects the exact status (default 200). It retries connection errors and unexpected statuses after one second, with five seconds per attempt. `retries` defaults to zero and counts attempts after the first. A preview reports `planned` without sending a request. Success reports `ok`. Exhausted retries fail the deployment.
-- `command(script, { creates })` runs a shell script unless the marker already exists. The script must create its own marker. Without a marker, the command runs on every apply.
+- `command({ script, creates })` runs a shell script unless the marker already exists. The script must create its own marker. Without a marker, the command runs on every apply.
+
+Existing playbooks can still use `file(path, content, options)`, `copy(source, path, options)` and `command(script, options)`.
 
 Use absolute paths. File and directory tasks reject a symbolic link at the destination. Use trusted parent directories. Only run trusted playbooks. Importing a JavaScript module executes its top-level code and GruOps calls the playbook function even in check mode. Keep secrets out of commands and error output.
 
@@ -133,7 +136,7 @@ Use absolute paths. File and directory tasks reject a symbolic link at the desti
 export default ({ file, systemd, httpCheck }) => ({
   hosts: [{ host: "ops@web1", sudo: true }],
   tasks: [
-    file("/etc/myapp.env", "PORT=8000\n", { mode: "600", createOnly: true }),
+    file({ path: "/etc/myapp.env", content: "PORT=8000\n", mode: "600", createOnly: true }),
     systemd({ name: "myapp", executable: "./myapp", unit: "./myapp.service" }),
     httpCheck({ url: "http://127.0.0.1:8000/health", status: 200, retries: 8 }),
   ],

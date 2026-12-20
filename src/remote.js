@@ -25,7 +25,7 @@ const stage =
       upload
     );
 
-const runScript = (context, redirect = "") =>
+const runScript = ({ context, redirect = "" }) =>
   pipe(
     stage(context, "task"),
     () => context.shell + " " + context.remote + "/task" + redirect,
@@ -33,19 +33,19 @@ const runScript = (context, redirect = "") =>
   );
 
 const transport = (context) => ({
-  shell: runScript(context),
+  shell: runScript({ context }),
   upload: ({ script, input }) =>
     pipe(
       input,
       stage(context, "input"),
       () => script,
-      runScript(context, " < " + context.remote + "/input")
+      runScript({ context, redirect: " < " + context.remote + "/input" })
     ),
 });
 
 const cleanup = (execute) => pipe(prepend("rm -rf -- "), execute);
 
-const remoteDirectory = (execute, run) =>
+const remoteDirectory = ({ execute, run }) =>
   pipe(
     "mktemp -d /tmp/gruops.XXXXXXXXXX",
     execute,
@@ -65,18 +65,22 @@ const localDirectory = (run) =>
     )
   );
 
-export const withRemote = (host, run) =>
-  withClient(host, ({ execute, upload }) =>
-    localDirectory((local) =>
-      remoteDirectory(execute, (remote) =>
-        pipe(
-          host,
-          get("sudo"),
-          switchCase(Boolean, "sudo -n sh", "sh"),
-          (shell) => ({ local, remote, execute, upload, shell }),
-          transport,
-          run
-        )
-      )
-    )
-  );
+export const withRemote = ({ host, run }) =>
+  withClient({
+    options: host,
+    run: ({ execute, upload }) =>
+      localDirectory((local) =>
+        remoteDirectory({
+          execute,
+          run: (remote) =>
+            pipe(
+              host,
+              get("sudo"),
+              switchCase(Boolean, "sudo -n sh", "sh"),
+              (shell) => ({ local, remote, execute, upload, shell }),
+              transport,
+              run
+            ),
+        })
+      ),
+  });

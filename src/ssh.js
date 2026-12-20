@@ -5,6 +5,7 @@ import { readFile } from "node:fs/promises";
 import { client } from "@grucloud/ssh";
 import {
   pipe,
+  objOf,
   prepend,
   tap,
   callProp,
@@ -39,7 +40,7 @@ const optional = tryCatch(
 
 // Native createPrivateKey accepts PKCS#8. Lima uses the single-key,
 // unencrypted OpenSSH Ed25519 container instead.
-const readField = (bytes, cursor) =>
+const readField = ({ bytes, cursor }) =>
   pipe(cursor, get("offset"), (start) =>
     pipe(
       start,
@@ -52,7 +53,7 @@ const readField = (bytes, cursor) =>
     )
   );
 
-const keyFields = (bytes, cursor) => () => readField(bytes, cursor);
+const keyFields = (bytes, cursor) => () => readField({ bytes, cursor });
 
 const privateBlock = pipe(
   tap((bytes) =>
@@ -128,33 +129,35 @@ const directive = pipe(
   })
 );
 
-const section =
-  (alias) =>
-  (state, { key, value }) =>
-    pipe(
-      state,
-      tap(
-        switchCase(
-          () => Object.is(key, "host"),
-          (s) => {
-            s.active = pipe(
-              value,
-              callProp("split", /\s+/),
-              or(includes(alias), includes("*"))
-            );
-          },
-          () => Object.is(key, "match"),
-          (s) => {
-            s.active = false;
-          },
-          get("active"),
-          (s) => {
-            s.settings[key] ??= value;
-          },
-          undefined
+const section = (alias) =>
+  reduce(
+    (state, { key, value }) =>
+      pipe(
+        state,
+        tap(
+          switchCase(
+            () => Object.is(key, "host"),
+            (s) => {
+              s.active = pipe(
+                value,
+                callProp("split", /\s+/),
+                or(includes(alias), includes("*"))
+              );
+            },
+            () => Object.is(key, "match"),
+            (s) => {
+              s.active = false;
+            },
+            get("active"),
+            (s) => {
+              s.settings[key] ??= value;
+            },
+            undefined
+          )
         )
-      )
-    );
+      ),
+    { settings: {}, active: true }
+  );
 
 const config = ({ alias, sshConfig }) =>
   pipe(
@@ -162,7 +165,7 @@ const config = ({ alias, sshConfig }) =>
     switchCase(Boolean, readText, () => optional("~/.ssh/config")),
     lines,
     map(directive),
-    reduce(section(alias), { settings: {}, active: true }),
+    section(alias),
     get("settings")
   );
 
@@ -215,14 +218,12 @@ const credentials = ({ options, settings }) =>
           get("identityfile"),
           readText,
           parseIdentity,
-          (identity) => ({ identity })
+          objOf("identity")
         ),
       () => Boolean(process.env.SSH_AUTH_SOCK),
       () => ({ agent: process.env.SSH_AUTH_SOCK }),
       () =>
-        pipe("~/.ssh/id_ed25519", readText, parseIdentity, (identity) => ({
-          identity,
-        }))
+        pipe("~/.ssh/id_ed25519", readText, parseIdentity, objOf("identity"))
     )
   );
 
@@ -276,7 +277,7 @@ const download =
     pipe(session, callProp("getFile", { from, to }));
 
 // Bind operations once and close the connection after the entire host run.
-export const withClient = (options, run) =>
+export const withClient = ({ options, run }) =>
   pipe(
     options,
     connectHost,

@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import {
   pipe,
+  objOf,
+  first,
+  size,
   tap,
   callProp,
   isString,
@@ -96,33 +99,46 @@ else
 fi`,
 });
 
-export const file = (path, content, { mode, createOnly = false } = {}) =>
-  pipe(
-    { path, content, mode, createOnly },
-    tap(() =>
-      assert([false, true].includes(createOnly), "createOnly must be boolean")
-    ),
-    tap.if(not(eq(get("mode"), undefined)), () =>
-      assert.match(mode, /^[0-7]{3}$/, "Expected three octal digits")
-    ),
-    switchCase(get("createOnly"), initialFile, managedFile),
-    (task) => ({ name: `file ${path}`, ...task })
-  );
+// Existing playbooks also pass the required fields positionally.
+export const taskOptions =
+  (normalize, build) =>
+  (...args) =>
+    pipe(args, switchCase(eq(size, 1), first, normalize), build);
 
-export const command = (script, { creates } = {}) =>
-  pipe(
-    creates,
-    switchCase(
-      eq(identity, undefined),
-      { name: "command", probe: "" },
-      (path) => ({
-        name: `command creating ${path}`,
-        probe: `if [ -e ${target(path)} ]; then exit 0; fi`,
+export const file = taskOptions(
+  ([path, content, options]) => ({ ...options, path, content }),
+  ({ path, content, mode, createOnly = false }) =>
+    pipe(
+      { path, content, mode, createOnly },
+      tap(() =>
+        assert([false, true].includes(createOnly), "createOnly must be boolean")
+      ),
+      tap.if(not(eq(get("mode"), undefined)), () =>
+        assert.match(mode, /^[0-7]{3}$/, "Expected three octal digits")
+      ),
+      switchCase(get("createOnly"), initialFile, managedFile),
+      (task) => ({ name: `file ${path}`, ...task })
+    )
+);
+
+export const command = taskOptions(
+  ([script, options]) => ({ ...options, script }),
+  pipe(when(isString, objOf("script")), ({ script, creates }) =>
+    pipe(
+      creates,
+      switchCase(
+        eq(identity, undefined),
+        { name: "command", probe: "" },
+        (path) => ({
+          name: `command creating ${path}`,
+          probe: `if [ -e ${target(path)} ]; then exit 0; fi`,
+        })
+      ),
+      ({ name, probe }) => ({
+        name,
+        probe,
+        apply: `sh -ec ${quote(script)} </dev/null`,
       })
-    ),
-    ({ name, probe }) => ({
-      name,
-      probe,
-      apply: `sh -ec ${quote(script)} </dev/null`,
-    })
-  );
+    )
+  )
+);

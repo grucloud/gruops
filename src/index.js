@@ -4,6 +4,8 @@ import { promisify } from "node:util";
 import assert from "node:assert/strict";
 import {
   pipe,
+  applyTo,
+  objOf,
   map,
   tap,
   tryCatch,
@@ -38,7 +40,7 @@ const operations = Object.freeze({
 
 const exec = promisify(execFile);
 const normalizeHost = pipe(
-  when(isString, (host) => ({ host })),
+  when(isString, objOf("host")),
   tap(({ host, sudo = false }) => {
     assert.match(host, /^(?:[\w.][\w.-]*@)?[\w][\w.:-]*$/, "Invalid SSH host");
     assert([true, false].includes(sudo), "sudo must be boolean");
@@ -52,7 +54,7 @@ const normalizeHost = pipe(
   })
 );
 
-const localExecute = (command, input) =>
+const localExecute = ({ command, input }) =>
   pipe(
     () => ({ job: exec("sh", command) }),
     tap(({ job }) => {
@@ -62,8 +64,9 @@ const localExecute = (command, input) =>
     get("job")
   )();
 const local = {
-  shell: (script) => localExecute(["-s"], script),
-  upload: ({ script, input }) => localExecute(["-c", script], input),
+  shell: (script) => localExecute({ command: ["-s"], input: script }),
+  upload: ({ script, input }) =>
+    localExecute({ command: ["-c", script], input }),
 };
 
 const scriptFor =
@@ -114,7 +117,7 @@ const runOnHost = (tasks, check) => (host) =>
     switchCase(
       eq(get("host"), "local"),
       () => pipe(local, runTasks(host, tasks, check)),
-      () => withRemote(host, runTasks(host, tasks, check))
+      () => withRemote({ host, run: runTasks(host, tasks, check) })
     )
   );
 const runHosts =
@@ -138,7 +141,7 @@ const runHosts =
 
 export const run = ({ check } = {}) =>
   pipe(
-    when(isFunction, (factory) => factory(operations)),
+    when(isFunction, applyTo(operations)),
     tap((play) =>
       assert(
         Array.isArray(play?.tasks),
