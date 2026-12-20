@@ -3,6 +3,7 @@ import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { testServer } from "@grucloud/ssh/test-server";
 import {
+  all,
   pipe,
   callProp,
   switchCase,
@@ -72,7 +73,7 @@ const respond = ({ state, handler }) =>
       ),
       handler(state.files)
     ),
-    (error) => ({ code: 1, stderr: error.message })
+    all({ code: 1, stderr: get("message") })
   );
 const start = ({ t, handler, state = {} }) =>
   pipe(

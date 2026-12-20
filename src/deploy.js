@@ -5,6 +5,7 @@ import {
   pipe,
   callProp,
   all,
+  identity,
   and,
   get,
   tap,
@@ -23,13 +24,17 @@ const digest = (input) =>
   );
 
 const inspect = ({ source, path, mode, pending = "" }) =>
-  pipe(source, readFile, (input) => ({
-    input,
-    path,
-    mode,
-    pending,
-    hash: digest(input),
-  }));
+  pipe(
+    source,
+    readFile,
+    all({
+      input: identity,
+      path,
+      mode,
+      pending,
+      hash: digest,
+    })
+  );
 
 const probe = ({ path, mode, hash }) => `set -eu
 p=${target(path)}

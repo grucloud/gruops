@@ -62,11 +62,13 @@ test(
       root,
       deploy,
       tap(pipe(run({ check: true }), expectStatus("planned"))),
-      tap(() => ssh(`test ! -e '${root}/app'`)),
+      tap(pipe(() => `test ! -e '${root}/app'`, ssh)),
       tap(pipe(run(), expectStatus("changed"))),
-      tap(() =>
-        ssh(
-          `test -x '${root}/app/cli' && test "$(stat -c %a '${root}/app/message')" = 640 && grep -qx 'hello Debian' '${root}/app/message'`
+      tap(
+        pipe(
+          () =>
+            `test -x '${root}/app/cli' && test "$(stat -c %a '${root}/app/message')" = 640 && grep -qx 'hello Debian' '${root}/app/message'`,
+          ssh
         )
       ),
       run(),
@@ -169,15 +171,19 @@ test(
   pipe(
     serviceFixture,
     tap(deployService({ expected: "planned", options: { check: true } })),
-    tap(({ name }) =>
-      ssh(
-        `test ! -e /usr/local/bin/${name} && test ! -e /etc/systemd/system/${name}.service`
+    tap(
+      pipe(
+        ({ name }) =>
+          `test ! -e /usr/local/bin/${name} && test ! -e /etc/systemd/system/${name}.service`,
+        ssh
       )
     ),
     all.series([
       pipe(
         tap(deployService({ expected: "changed" })),
-        tap(({ name }) => ssh(`cmp /usr/bin/sleep /usr/local/bin/${name}`)),
+        tap(
+          pipe(({ name }) => `cmp /usr/bin/sleep /usr/local/bin/${name}`, ssh)
+        ),
         serviceState
       ),
       applyAndInspect("ok"),

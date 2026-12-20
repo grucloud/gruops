@@ -112,7 +112,7 @@ const parseIdentity = pipe(
   tap((key) =>
     assert.equal(key.asymmetricKeyType, "ed25519", "Expected Ed25519 identity")
   ),
-  (privateKey) => ({ privateKey, publicKey: createPublicKey(privateKey) })
+  all({ privateKey: identity, publicKey: createPublicKey })
 );
 
 const lines = pipe(

@@ -59,8 +59,8 @@ const provision = (root) =>
       ],
     }),
     tap(pipe(preview, expectStatus(["planned", "planned", "planned"]))),
-    tap(() => absent(`${root}/a'b`)),
-    tap(() => absent(`${root}/marker`)),
+    tap(pipe(() => `${root}/a'b`, absent)),
+    tap(pipe(() => `${root}/marker`, absent)),
     tap(pipe(apply, expectStatus(["changed", "changed", "changed"]))),
     tap(pipe(() => `${root}/a'b/message`, textIs(content))),
     apply,
@@ -82,7 +82,8 @@ test(
           apply({ tasks: [command("exit 7"), directory(`${root}/late`)] }),
           /local: command/
         ),
-      () => absent(`${root}/late`)
+      () => `${root}/late`,
+      absent
     )
   )
 );
@@ -231,7 +232,7 @@ test(
       root,
       () => ({ tasks: [command(`printf x >> "${root}/log"`)] }),
       tap(preview),
-      tap(() => absent(`${root}/log`)),
+      tap(pipe(() => `${root}/log`, absent)),
       tap(apply),
       apply,
       () => `${root}/log`,
@@ -281,7 +282,7 @@ test(
   pipe(
     setup,
     tap(pipe(deploy("--check"), matches(/planned/))),
-    tap((root) => absent(`${root}/events`)),
+    tap(pipe(append("/events"), absent)),
     tap(pipe(deploy(), matches(/changed/))),
     tap(pipe(read("demo"), (data) => assert.deepEqual(data, binary))),
     tap(pipe(deploy(), matches(/ok/))),
@@ -342,10 +343,8 @@ test(
       )
     ),
     tap(
-      pipe(
-        (root) => stat(`${root}/app's file`),
-        get("mode"),
-        (mode) => assert.equal(mode & 0o777, 0o755)
+      pipe(append("/app's file"), stat, get("mode"), (mode) =>
+        assert.equal(mode & 0o777, 0o755)
       )
     ),
     copyBinary,
@@ -370,7 +369,7 @@ test(
       )
     ),
     tap(pipe(deploy("--check"), matches(/planned/))),
-    tap((root) => absent(`${root}/output`)),
+    tap(pipe(append("/output"), absent)),
     tap(pipe(deploy(), matches(/changed/))),
     read("output"),
     (data) => assert.deepEqual(data, binary)
