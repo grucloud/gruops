@@ -38,6 +38,7 @@
     "test:debian": "node --test integration/debian.js"
   },
   "dependencies": {
+    "@grucloud/ssh": "file:../ssh",
     "riocuru": "^0.7.0"
   },
   "devDependencies": {

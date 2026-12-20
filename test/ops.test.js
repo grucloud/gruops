@@ -1,3 +1,4 @@
+import { commandHost, systemHost } from "../test-support/host.js";
 import { createServer } from "node:http";
 import { once } from "node:events";
 import test from "node:test";
@@ -158,27 +159,49 @@ test(
     matches(/ok/)
   )
 );
-test(
-  "SSH keeps config and sudo per host and reports names in order",
+const cliHosts = (root, one, two) =>
   pipe(
-    temp,
-    tap((root) =>
+    () =>
       writeFile(
-        `${root}/ssh`,
-        '#!/bin/sh\n[ "$1" = "-T" ] || exit 1\ncase "$6" in\n  ops@one) [ "$7" = "sh -s" ] || exit 2 ;;\n  -F) [ "$7" = "$HOME/config file" ] && [ "$8" = "two" ] && [ "$9" = "sudo -n sh -s" ] || exit 3 ;;\n  *) exit 4 ;;\nesac\nexec sh -s\n',
-        { mode: 0o700 }
-      )
-    ),
-    tap((root) =>
+        root + "/config file",
+        `Host two
+ HostName ${two.hostname}
+ Port ${two.port}
+ User ${two.username}
+`
+      ),
+    () => [
+      { ...one, host: "ops@one" },
+      {
+        host: "two",
+        sshConfig: "~/config file",
+        sudo: true,
+        hostFingerprint: two.hostFingerprint,
+        password: two.password,
+      },
+    ],
+    (hosts) =>
       writeFile(
-        `${root}/play.mjs`,
-        `import {command} from "${process.cwd()}/src/index.js"; export default {hosts:["ops@one",{host:"two",sshConfig:"~/config file",sudo:true}],tasks:[command("true")]}`
-      )
-    ),
-    (root) => pipe(root, cli(`${root}/play.mjs`)),
+        root + "/play.mjs",
+        `export default ({command})=>({hosts:${JSON.stringify(
+          hosts
+        )},tasks:[command("true")]})`
+      ),
+    () => root,
+    cli(root + "/play.mjs"),
     matches(/^ops@one  changed  command\ntwo  changed  command/)
-  )
-);
+  )();
+test("SSH keeps config and sudo per host and reports names in order", (t) =>
+  pipe(t, temp, (root) =>
+    pipe(
+      () => commandHost(t, false),
+      (one) =>
+        pipe(
+          () => commandHost(t, true),
+          (two) => cliHosts(root, one, two)
+        )()
+    )()
+  ));
 
 test(
   "CLI reports playbook errors with a nonzero exit",
@@ -220,15 +243,26 @@ const fixture = (name) => (root) =>
 const put = (name, data) => (root) => writeFile(`${root}/${name}`, data);
 const remove = (name) => (root) => rm(`${root}/${name}`);
 const read = (name) => (root) => readFile(`${root}/${name}`);
-const play = `export default ({systemd})=>({hosts:["test-linux"], tasks:[systemd({name:"demo",executable:new URL("./exe",import.meta.url),unit:new URL("./unit",import.meta.url)})]})`;
-const setup = pipe(
-  temp,
-  tap(fixture("ssh")),
-  tap(fixture("systemctl")),
-  tap(put("exe", binary)),
-  tap(put("unit", "unit v1")),
-  tap(put("play.mjs", play))
-);
+const play = (options) =>
+  `export default ({systemd})=>({hosts:[${JSON.stringify({
+    ...options,
+    host: "test-linux",
+  })}], tasks:[systemd({name:"demo",executable:new URL("./exe",import.meta.url),unit:new URL("./unit",import.meta.url)})]})`;
+const setup = (t) =>
+  pipe(
+    t,
+    temp,
+    tap(fixture("systemctl")),
+    tap(put("exe", binary)),
+    tap(put("unit", "unit v1")),
+    tap((root) =>
+      pipe(
+        () => systemHost(t, root),
+        play,
+        (source) => writeFile(root + "/play.mjs", source)
+      )()
+    )
+  );
 const deploy =
   (...args) =>
   (root) =>
@@ -449,3 +483,18 @@ test(
     )
   )
 );
+
+test("SSH rejects a mismatched pinned host key before running tasks", (t) =>
+  pipe(
+    () => commandHost(t, false),
+    (options) =>
+      assert.rejects(
+        apply({
+          hosts: [
+            { ...options, host: "wrong-key", hostFingerprint: "SHA256:wrong" },
+          ],
+          tasks: [command("true")],
+        }),
+        /Untrusted SSH host key/
+      )
+  )());

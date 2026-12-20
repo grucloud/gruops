@@ -1,5 +1,5 @@
 import { execFile } from "node:child_process";
-import { homedir } from "node:os";
+import { withRemote } from "./remote.js";
 import { promisify } from "node:util";
 import assert from "node:assert/strict";
 import {
@@ -13,7 +13,6 @@ import {
   when,
   isString,
   pluck,
-  prepend,
   eq,
   switchCase,
   identity,
@@ -23,7 +22,7 @@ import {
   uniq,
   size,
 } from "riocuru";
-import { quote, directory, file, command } from "./tasks.js";
+import { directory, file, command } from "./tasks.js";
 import { httpCheck } from "./http.js";
 import { copy, systemd } from "./deploy.js";
 export { directory, file, command, copy, systemd, httpCheck };
@@ -53,56 +52,19 @@ const normalizeHost = pipe(
   })
 );
 
-const configArgs = switchCase(
-  Boolean,
+const localExecute = (command, input) =>
   pipe(
-    when(callProp("startsWith", "~/"), (path) => homedir() + path.slice(1)),
-    (path) => ["-F", path]
-  ),
-  []
-);
-
-const start = ({ host, command }) =>
-  pipe(
-    host,
-    switchCase(
-      eq(get("host"), "local"),
-      () => ({ job: exec("sh", ["-c", command]) }),
-      ({ host: destination, sshConfig, sudo }) => ({
-        job: exec("ssh", [
-          "-T",
-          "-o",
-          "BatchMode=yes",
-          "-o",
-          "ConnectTimeout=10",
-          ...configArgs(sshConfig),
-          destination,
-          pipe(
-            command,
-            when(() => sudo, prepend("sudo -n "))
-          ),
-        ]),
-      })
-    )
-  );
-
-const execute = ({ host, command, input }) =>
-  pipe(
-    { host, command },
-    start,
+    () => ({ job: exec("sh", command) }),
     tap(({ job }) => {
       job.child.stdin.on("error", noop);
       job.child.stdin.end(input);
     }),
     get("job")
-  );
-
-const shellFor = (host) => (script) =>
-  execute({ host, command: "sh -s", input: script });
-const uploadFor =
-  (host) =>
-  ({ script, input }) =>
-    execute({ host, command: `sh -c ${quote(script)}`, input });
+  )();
+const local = {
+  shell: (script) => localExecute(["-s"], script),
+  upload: ({ script, input }) => localExecute(["-c", script], input),
+};
 
 const scriptFor =
   (check) =>
@@ -114,7 +76,7 @@ printf changed
 `;
 
 const runTask =
-  ({ host, check }) =>
+  ({ host, check, shell, upload }) =>
   (task) =>
     pipe(
       task,
@@ -124,11 +86,11 @@ const runTask =
             get("perform"),
             ({ perform }) =>
               perform({
-                shell: shellFor(host),
-                upload: uploadFor(host),
+                shell,
+                upload,
                 check,
               }),
-            pipe(scriptFor(check), shellFor(host))
+            pipe(scriptFor(check), shell)
           ),
           switchCase(pipe(get("stdout"), isEmpty), "ok", () =>
             pipe(check, switchCase(identity, "planned", "changed"))
@@ -144,6 +106,17 @@ const runTask =
       )
     );
 
+const runTasks = (host, tasks, check) => (transport) =>
+  pipe(tasks, map.series(runTask({ host, check, ...transport })));
+const runOnHost = (tasks, check) => (host) =>
+  pipe(
+    host,
+    switchCase(
+      eq(get("host"), "local"),
+      () => pipe(local, runTasks(host, tasks, check)),
+      () => withRemote(host, runTasks(host, tasks, check))
+    )
+  );
 const runHosts =
   ({ check: override }) =>
   ({ hosts = ["local"], tasks, check = false, concurrency = 4 }) =>
@@ -159,9 +132,7 @@ const runHosts =
           "Duplicate host"
         )
       ),
-      map.pool(concurrency, (host) =>
-        pipe(tasks, map.series(runTask({ host, check: override ?? check })))
-      ),
+      map.pool(concurrency, runOnHost(tasks, override ?? check)),
       callProp("flat")
     );
 

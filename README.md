@@ -69,7 +69,7 @@ The SSH account needs permission to write both directories and `/run` and contro
 | Files match but service stopped | Start the service |
 | Service disabled | Enable it |
 
-Each transfer compares SHA-256 and mode, sends bytes over stdin and verifies a temporary file before renaming it. Replacement is atomic per file. A failed deployment does not roll back earlier replacements. Pending markers in `/run` let a subsequent run retry failed activation. The final check uses `systemctl is-active`, which does not test application health.
+Each transfer compares SHA-256 and mode, sends remote artifacts over SFTP and verifies a temporary file before renaming it. Replacement is atomic per file. A failed deployment does not roll back earlier replacements. Pending markers in `/run` let a subsequent run retry failed activation. The final check uses `systemctl is-active`, which does not test application health.
 
 For a standalone upload, destructure `copy` and use `copy("./dist/myapp", "/usr/local/bin/myapp", { mode: "755" })` in the task list. Provide an existing parent directory. The default mode is `"644"`.
 
@@ -91,7 +91,7 @@ Each result has a host, task name and status. A matching resource reports `ok`. 
 
 Replace the host list with SSH destinations such as `["ops@web1", "ops@web2"]`. Set `concurrency` to limit parallel hosts (default 4). The reserved name `local` runs on the controller and is the default when hosts are omitted.
 
-GruOps uses the system SSH client in batch mode. Configure keys, ports and known hosts with OpenSSH before running. Targets need a POSIX shell and standard utilities including `cmp`, `mktemp`, `mkdir`, `mv` and `rm`. By default, tasks run as the connected user. No agent or Node.js installation is required on SSH targets.
+GruOps opens one [@grucloud/ssh](https://github.com/grucloud/ssh) connection per remote host. It stages scripts and changed artifacts over SFTP in a private temporary directory, runs the scripts over SSH and cleans up afterwards. Preview also stages probe scripts, without installing files. The controller does not invoke the `ssh` or `scp` executables. Enable SFTP on the target. Targets need a POSIX shell and standard utilities including `cmp`, `mktemp`, `mkdir`, `mv` and `rm`. By default, tasks run as the connected user. No agent or Node.js installation is required on SSH targets.
 
 ### SSH configuration and sudo
 
@@ -110,8 +110,10 @@ export default ({ command }) => ({
 });
 ```
 
-- `sshConfig` selects an OpenSSH config file with `ssh -F`. GruOps expands a leading `~/` on the controller. Relative paths use the controller’s working directory.
-- `sudo: true` runs all remote tasks on that host through `sudo -n`, including probes and uploads. Configure passwordless sudo first. A password prompt fails the task. Use only trusted playbooks and SSH configs.
+- `sshConfig` selects a configuration file (default `~/.ssh/config`). GruOps recognizes exact `Host` names and `Host *`, `HostName`, `User`, `Port`, `IdentityFile`, `HostKeyAlias` and `UserKnownHostsFile`. Paths support a leading `~/`. Other OpenSSH features such as proxy jumps and includes are unsupported.
+- Pin an Ed25519 host key using a plain hostname or `[hostname]:port` entry in `~/.ssh/known_hosts` or the configured file. Hashed entries are unsupported. Alternatively supply a trusted `hostFingerprint` (`SHA256:…`) on the host object.
+- Authentication uses an unencrypted Ed25519 identity file, an SSH agent at `SSH_AUTH_SOCK`, or the default `~/.ssh/id_ed25519`. Set `agent` explicitly on a host to use an agent instead of its configured key file.
+- `sudo: true` runs probes and installation scripts through `sudo -n`. Temporary SFTP uploads use the login account. Configure passwordless sudo first. A password prompt fails the task. Use only trusted playbooks and SSH configs.
 - Each host name must be unique. The local target does not accept an SSH config or privilege escalation.
 
 ## Task behavior
@@ -142,15 +144,16 @@ The unit should load `EnvironmentFile=/etc/myapp.env`. The check runs on the ser
 
 ## Development
 
-To run from a checkout before publication, use the local CLI.
+This checkout uses `file:../ssh` until the SSH package is published. Keep the SSH checkout next to GruOps and install its dependencies before running GruOps. The public CLI does not include these local changes.
 
 ```sh
+npm ci --prefix ../ssh
 npm ci
 npx gruops --check examples/local.js
 npm run check
 ```
 
-`npm run check` runs ESLint with the recommended eslint-plugin-riocuru rules and the Node test suite. Tests use temporary directories and a local SSH stand-in. Run `npm pack --dry-run` to check the release contents.
+`npm run check` runs ESLint with the recommended eslint-plugin-riocuru rules and the Node test suite. Tests use temporary directories and the in-process SSH and SFTP test server. Run `npm pack --dry-run` to check the release contents.
 
 ### Live SSH tests on Debian
 

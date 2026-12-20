@@ -3,10 +3,10 @@ import { randomUUID } from "node:crypto";
 import { appendFile, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
-import { execFile } from "node:child_process";
-import { promisify } from "node:util";
+import { connectHost } from "../src/ssh.js";
+
 import test from "node:test";
-import { all, callProp, get, pipe, pluck, tap } from "riocuru";
+import { tryCatch, all, callProp, get, pipe, pluck, tap } from "riocuru";
 import { run } from "gruops";
 
 const host = "lima-debian";
@@ -16,9 +16,9 @@ const sshConfig = join(
   "ssh.config"
 );
 const connection = { host, sshConfig };
-const exec = promisify(execFile);
-const ssh = (script) =>
-  exec("ssh", ["-T", "-F", sshConfig, "-o", "BatchMode=yes", host, script]);
+const withClient = (run) =>
+  pipe(connection, connectHost, tryCatch(run, undefined, callProp("close")));
+const ssh = (script) => withClient(callProp("exec", script));
 const setup = (t) =>
   pipe(
     "test -f /etc/debian_version && mktemp -d /tmp/gruops.XXXXXXXXXX",
@@ -82,18 +82,8 @@ const serviceFixture = (t) =>
       unit: join(dir, "sleep.service"),
     }),
     tap(({ executable }) =>
-      pipe(
-        "cat /usr/bin/sleep",
-        (script) =>
-          exec(
-            "ssh",
-            ["-T", "-F", sshConfig, "-o", "BatchMode=yes", host, script],
-            {
-              encoding: "buffer",
-            }
-          ),
-        get("stdout"),
-        (data) => writeFile(executable, data)
+      withClient(
+        callProp("getFile", { from: "/usr/bin/sleep", to: executable })
       )
     ),
     tap(({ name, unit }) =>
