@@ -9,6 +9,7 @@ import {
   switchCase,
   eq,
   identity,
+  isIn,
   tap,
   tryCatch,
   get,
@@ -38,7 +39,7 @@ const execute = ({ root, input, script }) =>
 const install = (root) => (files) => (command) =>
   pipe(
     command,
-    tap((cmd) => assert([runScript, upload].includes(cmd))),
+    tap(pipe(isIn([runScript, upload]), assert)),
     () => files.get(directory + "/task"),
     rebase,
     (script) =>
