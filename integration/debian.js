@@ -3,10 +3,9 @@ import { randomUUID } from "node:crypto";
 import { appendFile, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
-import { connectHost } from "../src/ssh.js";
-
+import { withClient } from "../src/ssh.js";
 import test from "node:test";
-import { tryCatch, all, callProp, get, pipe, pluck, tap } from "riocuru";
+import { all, callProp, get, pipe, pluck, tap } from "riocuru";
 import { run } from "gruops";
 
 const host = "lima-debian";
@@ -16,9 +15,9 @@ const sshConfig = join(
   "ssh.config"
 );
 const connection = { host, sshConfig };
-const withClient = (run) =>
-  pipe(connection, connectHost, tryCatch(run, undefined, callProp("close")));
-const ssh = (script) => withClient(callProp("exec", script));
+
+const ssh = (script) => withClient(connection, callProp("execute", script));
+
 const setup = (t) =>
   pipe(
     "test -f /etc/debian_version && mktemp -d /tmp/gruops.XXXXXXXXXX",
@@ -33,6 +32,7 @@ const expectStatus = (status) =>
   pipe(pluck("status"), (actual) =>
     assert.deepEqual(actual, [status, status, status])
   );
+
 const deploy =
   (root) =>
   ({ directory, file, copy }) => ({
@@ -83,7 +83,8 @@ const serviceFixture = (t) =>
     }),
     tap(({ executable }) =>
       withClient(
-        callProp("getFile", { from: "/usr/bin/sleep", to: executable })
+        connection,
+        callProp("download", { from: "/usr/bin/sleep", to: executable })
       )
     ),
     tap(({ name, unit }) =>
@@ -179,6 +180,7 @@ test(
 
 // Linux ignores trailing ELF data. Change the bytes without changing ExecStart.
 const updateBinary = ({ executable }) => appendFile(executable, "gruops-v2");
+
 const updateUnit = ({ unit }) =>
   appendFile(unit, "\n[Service]\nEnvironment=GRUOPS_REVISION=2\n");
 

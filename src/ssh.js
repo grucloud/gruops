@@ -5,6 +5,7 @@ import { readFile } from "node:fs/promises";
 import { client } from "@grucloud/ssh";
 import {
   pipe,
+  prepend,
   tap,
   callProp,
   get,
@@ -14,6 +15,7 @@ import {
   identity,
   switchCase,
   assign,
+  all,
   reduce,
   filter,
   map,
@@ -27,7 +29,9 @@ const expand = when(
   callProp("startsWith", "~/"),
   (path) => homedir() + path.slice(1)
 );
+
 const readText = pipe(expand, (path) => readFile(path, "utf8"));
+
 const optional = tryCatch(
   readText,
   switchCase(eq(get("code"), "ENOENT"), "", (error) => Promise.reject(error))
@@ -47,7 +51,9 @@ const readField = (bytes, cursor) =>
       () => bytes.subarray(start + 4, cursor.offset)
     )
   );
+
 const keyFields = (bytes, cursor) => () => readField(bytes, cursor);
+
 const privateBlock = pipe(
   tap((bytes) =>
     assert(
@@ -71,6 +77,7 @@ const privateBlock = pipe(
   }),
   ({ next }) => next()
 );
+
 const openSshKey = pipe(
   callProp("replace", /-----[^-]+-----/g, ""),
   (value) => Buffer.from(value, "base64"),
@@ -94,6 +101,7 @@ const openSshKey = pipe(
   }),
   createPrivateKey
 );
+
 const parseIdentity = pipe(
   switchCase(
     callProp("includes", "BEGIN OPENSSH PRIVATE KEY"),
@@ -111,6 +119,7 @@ const lines = pipe(
   map(callProp("trim")),
   filter((line) => /^[^#]/.test(line))
 );
+
 const directive = pipe(
   callProp("match", /^(\w+)[\s=]+(?:"([^"]*)"|([^#]*))/),
   ([, key, quoted, value]) => ({
@@ -118,6 +127,7 @@ const directive = pipe(
     value: quoted ?? value.trim(),
   })
 );
+
 const section =
   (alias) =>
   (state, { key, value }) =>
@@ -145,6 +155,7 @@ const section =
         )
       )
     );
+
 const config = ({ alias, sshConfig }) =>
   pipe(
     sshConfig,
@@ -154,12 +165,14 @@ const config = ({ alias, sshConfig }) =>
     reduce(section(alias), { settings: {}, active: true }),
     get("settings")
   );
+
 const fingerprint = pipe(
   (value) => Buffer.from(value, "base64"),
   (key) => createHash("sha256").update(key).digest("base64"),
   callProp("replace", /=+$/, ""),
-  (digest) => "SHA256:" + digest
+  prepend("SHA256:")
 );
+
 const trustedKeys = ({ hostname, port, settings }) =>
   pipe(
     port,
@@ -188,6 +201,7 @@ const trustedKeys = ({ hostname, port, settings }) =>
         (keys) => (observed) => keys.includes(observed)
       )
   );
+
 const credentials = ({ options, settings }) =>
   pipe(
     options,
@@ -211,6 +225,7 @@ const credentials = ({ options, settings }) =>
         }))
     )
   );
+
 const destination = ({ host, sshConfig, ...options }) =>
   pipe(host, callProp("match", /^(?:(.+)@)?([^@]+)$/), ([, user, alias]) => ({
     alias,
@@ -218,7 +233,8 @@ const destination = ({ host, sshConfig, ...options }) =>
     sshConfig,
     options,
   }));
-export const connectHost = pipe(
+
+const connectHost = pipe(
   destination,
   assign({ settings: config }),
   assign({
@@ -245,3 +261,28 @@ export const connectHost = pipe(
   }),
   client
 );
+
+const upload =
+  (session) =>
+  ({ from, to }) =>
+    pipe(session, callProp("putFile", { from, to }));
+
+const execute = (session) => (command) =>
+  pipe(session, callProp("exec", command));
+
+const download =
+  (session) =>
+  ({ from, to }) =>
+    pipe(session, callProp("getFile", { from, to }));
+
+// Bind operations once and close the connection after the entire host run.
+export const withClient = (options, run) =>
+  pipe(
+    options,
+    connectHost,
+    tryCatch(
+      pipe(all({ upload, execute, download }), run),
+      undefined,
+      callProp("close")
+    )
+  );
