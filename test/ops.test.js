@@ -1,3 +1,5 @@
+import { createServer } from "node:http";
+import { once } from "node:events";
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -14,8 +16,16 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import { pipe, pluck, tap, get, callProp } from "riocuru";
-import { run, file, directory, command, copy, systemd } from "gruops";
+import { append, pipe, pluck, tap, get, callProp } from "riocuru";
+import {
+  run,
+  file,
+  directory,
+  command,
+  copy,
+  systemd,
+  httpCheck,
+} from "gruops";
 
 const apply = run();
 const preview = run({ check: true });
@@ -347,5 +357,95 @@ test(
   "CLI explains invalid factory results",
   pipe(temp, tap(put("play.mjs", "export default () => undefined;")), (root) =>
     assert.rejects(pipe(root, deploy()), { code: 1, stderr: /tasks array/ })
+  )
+);
+
+const modeIs = (expected) =>
+  pipe(stat, get("mode"), (mode) => assert.equal(mode & 0o777, expected));
+const checkFile = (runner, expected, content, options) =>
+  pipe(
+    (path) => ({ tasks: [file(path, content, options)] }),
+    runner,
+    expectStatus([expected])
+  );
+test(
+  "file detects mode drift in check mode and repairs permissions",
+  pipe(
+    temp,
+    append("/config"),
+    tap(checkFile(apply, "changed", "settings", { mode: "640" })),
+    tap(modeIs(0o640)),
+    tap((path) => chmod(path, 0o600)),
+    tap(checkFile(preview, "planned", "settings", { mode: "640" })),
+    tap(modeIs(0o600)),
+    tap(checkFile(apply, "changed", "settings", { mode: "640" })),
+    tap(modeIs(0o640)),
+    checkFile(apply, "ok", "settings", { mode: "640" })
+  )
+);
+test(
+  "createOnly skips initialization during preview and preserves existing settings",
+  pipe(
+    temp,
+    append("/config"),
+    tap(checkFile(preview, "planned", assert.fail, { createOnly: true })),
+    tap(absent),
+    tap(
+      checkFile(apply, "changed", () => "original", {
+        mode: "600",
+        createOnly: true,
+      })
+    ),
+    tap(modeIs(0o600)),
+    tap(checkFile(apply, "ok", assert.fail, { mode: "644", createOnly: true })),
+    tap(modeIs(0o600)),
+    textIs("original")
+  )
+);
+test("reject malformed file options and HTTP checks", () => {
+  assert.throws(() => file("/tmp/test", "", { mode: "777;exit" }), /octal/);
+  assert.throws(
+    () => file("/tmp/test", "", { createOnly: "false" }),
+    /boolean/
+  );
+  assert.throws(() => httpCheck({ url: "file:///tmp/test" }), /HTTP/);
+  assert.throws(
+    () => httpCheck({ url: "http://localhost", status: 900 }),
+    /status/
+  );
+  assert.throws(
+    () => httpCheck({ url: "http://localhost", retries: -1 }),
+    /retry/
+  );
+});
+
+const httpFixture = (t) =>
+  pipe(
+    [503, 204, 404],
+    (codes) =>
+      createServer((request, response) =>
+        response.writeHead(codes.shift()).end()
+      ),
+    tap((server) => t.after(() => server.close())),
+    callProp("listen", 0, "127.0.0.1"),
+    tap((server) => once(server, "listening")),
+    (server) => `http://127.0.0.1:${server.address().port}/health`
+  );
+
+test(
+  "httpCheck skips preview, retries 503, accepts 204 and rejects unexpected status",
+  pipe(httpFixture, (url) =>
+    pipe(
+      url,
+      () => ({ tasks: [httpCheck({ url, status: 204, retries: 1 })] }),
+      tap(pipe(preview, expectStatus(["planned"]))),
+      apply,
+      expectStatus(["ok"]),
+      () =>
+        assert.rejects(
+          apply({ tasks: [httpCheck({ url })] }),
+          /Expected HTTP 200, got 404/
+        )
+    )
   )
 );

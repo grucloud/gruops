@@ -39,7 +39,10 @@ const deploy =
     hosts: [connection],
     tasks: [
       directory(`${root}/app`),
-      file(`${root}/app/message`, "hello Debian\n"),
+      file(`${root}/app/message`, "hello Debian\n", {
+        mode: "640",
+        createOnly: true,
+      }),
       copy(new URL("../src/cli.js", import.meta.url), `${root}/app/cli`, {
         mode: "755",
       }),
@@ -58,7 +61,7 @@ test(
       tap(pipe(run(), expectStatus("changed"))),
       tap(() =>
         ssh(
-          `test -x '${root}/app/cli' && grep -qx 'hello Debian' '${root}/app/message'`
+          `test -x '${root}/app/cli' && test "$(stat -c %a '${root}/app/message')" = 640 && grep -qx 'hello Debian' '${root}/app/message'`
         )
       ),
       run(),

@@ -4,7 +4,7 @@ Configure local machines and SSH hosts with JavaScript. GruOps uses [Riocuru](ht
 
 ## Run a standalone playbook
 
-Use Node.js 22 or later on macOS or Linux. Save the following as `playbook.mjs`. GruOps calls the default export once per run and supplies `directory`, `file`, `command`, `copy` and `systemd`. Destructure the operations you need. The function can also be async.
+Use Node.js 22 or later on macOS or Linux. Save the following as `playbook.mjs`. GruOps calls the default export once per run and supplies `directory`, `file`, `command`, `copy`, `systemd` and `httpCheck`. Destructure the operations you need. The function can also be async.
 
 ```js
 import { homedir } from "node:os";
@@ -117,10 +117,28 @@ export default ({ command }) => ({
 ## Task behavior
 
 - `directory(path)` creates missing parents. Existing directories keep their permissions.
-- `file(path, text)` compares exact UTF-8 content and replaces changed files using a temporary file in the same directory. Create the parent first. Replacement uses the current user and private temporary-file permissions. It does not preserve ownership or mode.
+- `file(path, text, { mode, createOnly })` compares UTF-8 content and atomically replaces changed files. Create the parent first. An optional three-digit octal string such as `"640"` sets permissions. Permission-only corrections use `chmod`. Without an explicit mode, new or replaced files use private temporary-file permissions. Replacement uses the connected user or root under sudo.
+- `httpCheck({ url, status, retries })` runs a GET using `curl` on the target and expects the exact status (default 200). It retries connection errors and unexpected statuses after one second, with five seconds per attempt. `retries` defaults to zero and counts attempts after the first. A preview reports `planned` without sending a request. Success reports `ok`. Exhausted retries fail the deployment.
 - `command(script, { creates })` runs a shell script unless the marker already exists. The script must create its own marker. Without a marker, the command runs on every apply.
 
 Use absolute paths. File and directory tasks reject a symbolic link at the destination. Use trusted parent directories. Only run trusted playbooks. Importing a JavaScript module executes its top-level code and GruOps calls the playbook function even in check mode. Keep secrets out of commands and error output.
+
+### Initialize configuration and verify a service
+
+`createOnly: true` preserves the contents and permissions of existing regular files. For initial configuration you can supply a string or a function returning text. GruOps calls the function only when applying to a host where the file is missing. A symbolic link or directory at the destination fails the task.
+
+```js
+export default ({ file, systemd, httpCheck }) => ({
+  hosts: [{ host: "ops@web1", sudo: true }],
+  tasks: [
+    file("/etc/myapp.env", "PORT=8000\n", { mode: "600", createOnly: true }),
+    systemd({ name: "myapp", executable: "./myapp", unit: "./myapp.service" }),
+    httpCheck({ url: "http://127.0.0.1:8000/health", status: 200, retries: 8 }),
+  ],
+});
+```
+
+The unit should load `EnvironmentFile=/etc/myapp.env`. The check runs on the service host, so the endpoint can stay on loopback.
 
 ## Development
 

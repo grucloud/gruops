@@ -24,10 +24,18 @@ import {
   size,
 } from "riocuru";
 import { quote, directory, file, command } from "./tasks.js";
+import { httpCheck } from "./http.js";
 import { copy, systemd } from "./deploy.js";
-export { directory, file, command, copy, systemd };
+export { directory, file, command, copy, systemd, httpCheck };
 
-const operations = Object.freeze({ directory, file, command, copy, systemd });
+const operations = Object.freeze({
+  directory,
+  file,
+  command,
+  copy,
+  systemd,
+  httpCheck,
+});
 
 const exec = promisify(execFile);
 const normalizeHost = pipe(
