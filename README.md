@@ -22,7 +22,7 @@ export default ({ directory, file, command }) => ({
 });
 ```
 
-Once GruOps is published, run these commands in the directory containing the playbook. `npx` fetches the CLI on demand. You can use the built-in operations without cloning the repository, creating a `package.json` or installing GruOps locally. Any third-party modules you import yourself must be available to the playbook.
+Run these commands in the directory containing the playbook. `npx` fetches the CLI on demand. You can use the built-in operations without cloning the repository, creating a `package.json` or installing GruOps locally. Any third-party modules you import yourself must be available to the playbook.
 
 ```sh
 npx gruops --check playbook.mjs
@@ -58,7 +58,7 @@ npx gruops deploy.mjs
 
 The [repository example](examples/deploy.js) reads the destination and executable from `GRUOPS_HOST` and `GRUOPS_EXECUTABLE`.
 
-The SSH account needs permission to write both directories and `/run` and control system services. GruOps does not invoke sudo. The target needs systemd, `sha256sum`, `stat`, `chmod` and the standard shell utilities. The binary and unit are read into memory on the controller. Run a single deployment per service at a time.
+The SSH account needs permission to write both directories and `/run` and control system services. Use a host with `sudo: true` if the SSH account needs elevated privileges. The target needs systemd, `sha256sum`, `stat`, `chmod` and the standard shell utilities. The binary and unit are read into memory on the controller. Run a single deployment per service at a time.
 
 | Current state | Action |
 | --- | --- |
@@ -91,7 +91,28 @@ Each result has a host, task name and status. A matching resource reports `ok`. 
 
 Replace the host list with SSH destinations such as `["ops@web1", "ops@web2"]`. Set `concurrency` to limit parallel hosts (default 4). The reserved name `local` runs on the controller and is the default when hosts are omitted.
 
-GruOps uses the system SSH client in batch mode. Configure keys, ports and known hosts with OpenSSH before running. Targets need a POSIX shell and standard utilities including `cmp`, `mktemp`, `mkdir`, `mv` and `rm`. Tasks run as the connected user. No agent or Node.js installation is required on SSH targets.
+GruOps uses the system SSH client in batch mode. Configure keys, ports and known hosts with OpenSSH before running. Targets need a POSIX shell and standard utilities including `cmp`, `mktemp`, `mkdir`, `mv` and `rm`. By default, tasks run as the connected user. No agent or Node.js installation is required on SSH targets.
+
+### SSH configuration and sudo
+
+Mix ordinary SSH destinations with per-host options. For example, to run on a Lima Debian VM, save this as `debian.mjs`.
+
+```js
+export default ({ command }) => ({
+  hosts: [
+    {
+      host: "lima-debian",
+      sshConfig: "~/.lima/debian/ssh.config",
+      sudo: true,
+    },
+  ],
+  tasks: [command("test $(id -u) -eq 0")],
+});
+```
+
+- `sshConfig` selects an OpenSSH config file with `ssh -F`. GruOps expands a leading `~/` on the controller. Relative paths use the controller’s working directory.
+- `sudo: true` runs all remote tasks on that host through `sudo -n`, including probes and uploads. Configure passwordless sudo first. A password prompt fails the task. Use only trusted playbooks and SSH configs.
+- Each host name must be unique. The local target does not accept an SSH config or privilege escalation.
 
 ## Task behavior
 
@@ -115,7 +136,7 @@ npm run check
 
 ### Live SSH tests on Debian
 
-Run `npm run test:debian` with a running Lima instance named `debian`. The tests use Lima’s generated SSH configuration without modifying your SSH settings.
+Run `npm run test:debian` with a running Lima instance named `debian`. The tests use `sshConfig` with Lima’s generated configuration and enable `sudo` only for the systemd deployments. Set `LIMA_HOME` if your Lima instances live outside `~/.lima`.
 
 - The unprivileged test previews and applies file changes in a temporary directory.
 - The systemd test requires passwordless `sudo` on the guest. It downloads Debian’s `/usr/bin/sleep` to the controller, then deploys it under a unique name with a temporary systemd unit. It verifies that the service is enabled and running. A second deployment must report `ok` and preserve the process ID, systemd invocation ID and file metadata.

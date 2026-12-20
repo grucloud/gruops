@@ -1,4 +1,5 @@
 import { execFile } from "node:child_process";
+import { homedir } from "node:os";
 import { promisify } from "node:util";
 import assert from "node:assert/strict";
 import {
@@ -10,10 +11,13 @@ import {
   isEmpty,
   isFunction,
   when,
-  forEach,
+  isString,
+  pluck,
+  prepend,
   eq,
   switchCase,
   identity,
+  not,
   callProp,
   noop,
   uniq,
@@ -26,24 +30,49 @@ export { directory, file, command, copy, systemd };
 const operations = Object.freeze({ directory, file, command, copy, systemd });
 
 const exec = promisify(execFile);
-const validateHost = (host) =>
-  assert.match(host, /^(?:[\w.][\w.-]*@)?[\w][\w.:-]*$/, "Invalid SSH host");
+const normalizeHost = pipe(
+  when(isString, (host) => ({ host })),
+  tap(({ host, sudo = false }) => {
+    assert.match(host, /^(?:[\w.][\w.-]*@)?[\w][\w.:-]*$/, "Invalid SSH host");
+    assert([true, false].includes(sudo), "sudo must be boolean");
+  }),
+  tap.if(not(eq(get("sshConfig"), undefined)), ({ sshConfig }) =>
+    assert.match(sshConfig, /^[^\0\r\n]+$/, "Invalid SSH config path")
+  ),
+  tap.if(eq(get("host"), "local"), ({ sshConfig, sudo }) => {
+    assert.equal(sshConfig, undefined, "sshConfig requires a remote host");
+    assert(!sudo, "sudo requires a remote host");
+  })
+);
+
+const configArgs = switchCase(
+  Boolean,
+  pipe(
+    when(callProp("startsWith", "~/"), (path) => homedir() + path.slice(1)),
+    (path) => ["-F", path]
+  ),
+  []
+);
 
 const start = ({ host, command }) =>
   pipe(
     host,
     switchCase(
-      eq(identity, "local"),
+      eq(get("host"), "local"),
       () => ({ job: exec("sh", ["-c", command]) }),
-      (destination) => ({
+      ({ host: destination, sshConfig, sudo }) => ({
         job: exec("ssh", [
           "-T",
           "-o",
           "BatchMode=yes",
           "-o",
           "ConnectTimeout=10",
+          ...configArgs(sshConfig),
           destination,
-          command,
+          pipe(
+            command,
+            when(() => sudo, prepend("sudo -n "))
+          ),
         ]),
       })
     )
@@ -96,11 +125,11 @@ const runTask =
           switchCase(pipe(get("stdout"), isEmpty), "ok", () =>
             pipe(check, switchCase(identity, "planned", "changed"))
           ),
-          (status) => ({ host, name: task.name, status })
+          (status) => ({ host: host.host, name: task.name, status })
         ),
         (error) =>
           Promise.reject(
-            new Error(`${host}: ${task.name}: ${error.message}`, {
+            new Error(`${host.host}: ${task.name}: ${error.message}`, {
               cause: error,
             })
           )
@@ -114,10 +143,14 @@ const runHosts =
       hosts,
       tap((list) => assert(Array.isArray(list), "Provide hosts")),
       tap((list) => assert(!isEmpty(list), "Provide hosts")),
+      map(normalizeHost),
       tap((list) =>
-        assert.equal(size(list), pipe(list, uniq, size), "Duplicate host")
+        assert.equal(
+          size(list),
+          pipe(list, pluck("host"), uniq, size),
+          "Duplicate host"
+        )
       ),
-      tap(forEach(validateHost)),
       map.pool(concurrency, (host) =>
         pipe(tasks, map.series(runTask({ host, check: override ?? check })))
       ),

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { appendFile, mkdtemp, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
@@ -10,9 +10,15 @@ import { all, callProp, get, pipe, pluck, tap } from "riocuru";
 import { run } from "gruops";
 
 const host = "lima-debian";
+const sshConfig = join(
+  process.env.LIMA_HOME ?? join(homedir(), ".lima"),
+  "debian",
+  "ssh.config"
+);
+const connection = { host, sshConfig };
 const exec = promisify(execFile);
 const ssh = (script) =>
-  exec("ssh", ["-T", "-o", "BatchMode=yes", host, script]);
+  exec("ssh", ["-T", "-F", sshConfig, "-o", "BatchMode=yes", host, script]);
 const setup = (t) =>
   pipe(
     "test -f /etc/debian_version && mktemp -d /tmp/gruops.XXXXXXXXXX",
@@ -30,7 +36,7 @@ const expectStatus = (status) =>
 const deploy =
   (root) =>
   ({ directory, file, copy }) => ({
-    hosts: [host],
+    hosts: [connection],
     tasks: [
       directory(`${root}/app`),
       file(`${root}/app/message`, "hello Debian\n"),
@@ -76,9 +82,13 @@ const serviceFixture = (t) =>
       pipe(
         "cat /usr/bin/sleep",
         (script) =>
-          exec("ssh", ["-T", "-o", "BatchMode=yes", host, script], {
-            encoding: "buffer",
-          }),
+          exec(
+            "ssh",
+            ["-T", "-F", sshConfig, "-o", "BatchMode=yes", host, script],
+            {
+              encoding: "buffer",
+            }
+          ),
         get("stdout"),
         (data) => writeFile(executable, data)
       )
@@ -139,7 +149,7 @@ systemctl show "$unit" -p InvocationID --value`,
 const servicePlay =
   (options) =>
   ({ systemd }) => ({
-    hosts: ["lima-debian-sudo"],
+    hosts: [{ ...connection, sudo: true }],
     tasks: [systemd(options)],
   });
 

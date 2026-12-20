@@ -35,7 +35,7 @@
     "lint": "eslint . --max-warnings 0",
     "check": "npm run lint && npm test",
     "prepack": "npm run check",
-    "test:debian": "PATH=\"$PWD/integration/lima:$PATH\" node --test integration/debian.js"
+    "test:debian": "node --test integration/debian.js"
   },
   "dependencies": {
     "riocuru": "^0.7.0"

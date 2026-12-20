@@ -101,6 +101,28 @@ test("reject unsafe arguments", () => {
     /Duplicate/
   );
 });
+test("validate SSH options before starting any host", () => {
+  assert.throws(
+    () => apply({ hosts: ["web", { host: "web", sudo: true }], tasks: [] }),
+    /Duplicate/
+  );
+  assert.throws(
+    () => apply({ hosts: [{ host: "web", sudo: "false" }], tasks: [] }),
+    /boolean/
+  );
+  assert.throws(
+    () => apply({ hosts: [{ host: "web", sshConfig: "" }], tasks: [] }),
+    /config path/
+  );
+  assert.throws(
+    () => apply({ hosts: [{ host: "local", sudo: true }], tasks: [] }),
+    /remote host/
+  );
+  assert.throws(
+    () => apply({ hosts: [{ host: "local", sshConfig: "config" }], tasks: [] }),
+    /remote host/
+  );
+});
 const exec = promisify(execFile);
 const cli = (...args) =>
   pipe(
@@ -127,20 +149,20 @@ test(
   )
 );
 test(
-  "SSH sends scripts on stdin and reports hosts in order",
+  "SSH keeps config and sudo per host and reports names in order",
   pipe(
     temp,
     tap((root) =>
       writeFile(
         `${root}/ssh`,
-        '#!/bin/sh\n[ "$1" = "-T" ] && [ "$7" = "sh -s" ] || exit 1\nexec sh -s\n',
+        '#!/bin/sh\n[ "$1" = "-T" ] || exit 1\ncase "$6" in\n  ops@one) [ "$7" = "sh -s" ] || exit 2 ;;\n  -F) [ "$7" = "$HOME/config file" ] && [ "$8" = "two" ] && [ "$9" = "sudo -n sh -s" ] || exit 3 ;;\n  *) exit 4 ;;\nesac\nexec sh -s\n',
         { mode: 0o700 }
       )
     ),
     tap((root) =>
       writeFile(
         `${root}/play.mjs`,
-        `import {command} from "${process.cwd()}/src/index.js"; export default {hosts:["ops@one","two"],tasks:[command("true")]}`
+        `import {command} from "${process.cwd()}/src/index.js"; export default {hosts:["ops@one",{host:"two",sshConfig:"~/config file",sudo:true}],tasks:[command("true")]}`
       )
     ),
     (root) => pipe(root, cli(`${root}/play.mjs`)),
