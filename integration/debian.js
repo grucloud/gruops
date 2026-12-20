@@ -228,8 +228,11 @@ test(
     tap(
       verifyUpdate({
         update: updateBinary,
-        verifyProcess: ({ pid }) =>
-          ssh(`sudo -n tail -c 9 /proc/${pid}/exe | grep -qx gruops-v2`),
+        verifyProcess: pipe(
+          ({ pid }) =>
+            `sudo -n tail -c 9 /proc/${pid}/exe | grep -qx gruops-v2`,
+          ssh
+        ),
         verifyFiles: ({ before, after }) => {
           assert.notEqual(after.binary, before.binary);
           assert.equal(after.unit, before.unit);
@@ -238,8 +241,10 @@ test(
     ),
     verifyUpdate({
       update: updateUnit,
-      verifyProcess: ({ pid }) =>
-        ssh(`sudo -n grep -zqx GRUOPS_REVISION=2 /proc/${pid}/environ`),
+      verifyProcess: pipe(
+        ({ pid }) => `sudo -n grep -zqx GRUOPS_REVISION=2 /proc/${pid}/environ`,
+        ssh
+      ),
       verifyFiles: ({ before, after }) => {
         assert.notEqual(after.unit, before.unit);
         assert.equal(after.binary, before.binary);

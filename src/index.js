@@ -64,9 +64,11 @@ const localExecute = ({ command, input }) =>
     get("job")
   )();
 const local = {
-  shell: (script) => localExecute({ command: ["-s"], input: script }),
-  upload: ({ script, input }) =>
-    localExecute({ command: ["-c", script], input }),
+  shell: pipe((input) => ({ command: ["-s"], input }), localExecute),
+  upload: pipe(
+    ({ script, input }) => ({ command: ["-c", script], input }),
+    localExecute
+  ),
 };
 
 const scriptFor =
@@ -117,7 +119,7 @@ const runOnHost = (tasks, check) => (host) =>
     switchCase(
       eq(get("host"), "local"),
       () => pipe(local, runTasks(host, tasks, check)),
-      () => withRemote({ host, run: runTasks(host, tasks, check) })
+      pipe(() => ({ host, run: runTasks(host, tasks, check) }), withRemote)
     )
   );
 const runHosts =

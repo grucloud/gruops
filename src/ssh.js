@@ -164,7 +164,11 @@ const section = (alias) =>
 const config = ({ alias, sshConfig }) =>
   pipe(
     sshConfig,
-    switchCase(Boolean, readText, () => optional("~/.ssh/config")),
+    switchCase(
+      Boolean,
+      readText,
+      pipe(() => "~/.ssh/config", optional)
+    ),
     lines,
     map(directive),
     section(alias),

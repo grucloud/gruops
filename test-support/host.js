@@ -46,19 +46,19 @@ const install = (root) => (files) => (command) =>
         command,
         switchCase(
           eq(identity, upload),
-          () =>
-            execute({
-              root,
-              input: files.get(directory + "/input"),
-              script:
-                "echo upload >> events\n" +
-                script.replace(
-                  'cat > "$tmp"',
-                  'if [ -e truncate ]; then head -c 1; else cat; fi > "$tmp"'
-                ),
-            }),
-          () => execute({ root, input: "", script })
-        )
+          () => ({
+            root,
+            input: files.get(directory + "/input"),
+            script:
+              "echo upload >> events\n" +
+              script.replace(
+                'cat > "$tmp"',
+                'if [ -e truncate ]; then head -c 1; else cat; fi > "$tmp"'
+              ),
+          }),
+          () => ({ root, input: "", script })
+        ),
+        execute
       )
   );
 const respond = ({ state, handler }) =>
