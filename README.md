@@ -114,3 +114,9 @@ npm run check
 `npm run check` runs ESLint with the recommended eslint-plugin-riocuru rules and the Node test suite. Tests use temporary directories and a local SSH stand-in. Run `npm pack --dry-run` to check the release contents.
 
 MIT
+
+### Live SSH test on Debian
+
+With a running Lima instance named `debian`, run `npm run test:debian` on the controller. The test uses Lima’s generated SSH configuration for `lima-debian` without modifying your SSH settings. It previews changes, writes a message and uploads an executable file, then checks that a second apply reports no changes. It removes its temporary directory on the guest after the test. No root privileges or service changes are required.
+
+The regular `npm test` suite runs without Lima.
