@@ -127,7 +127,8 @@ const deploy =
       ]),
       map.series(transfer(context)),
       some(changed),
-      (dirty) => reconcile({ name, check: Boolean(context.check), dirty }),
+      (dirty) => ({ name, check: Boolean(context.check), dirty }),
+      reconcile,
       context.shell
     );
 

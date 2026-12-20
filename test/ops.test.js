@@ -35,38 +35,29 @@ const textIs = (expected) =>
     (path) => readFile(path, "utf8"),
     (actual) => assert.equal(actual, expected)
   );
+const expectStatus = (expected) =>
+  pipe(status, (result) => assert.deepEqual(result, expected));
 const provision = (root) =>
   pipe(
     root,
-    () => [
-      directory(`${root}/a'b`),
-      file(`${root}/a'b/message`, content),
-      command(`echo ready > "${root}/marker"`, { creates: `${root}/marker` }),
-    ],
-    (tasks) =>
-      pipe(
-        tasks,
-        () => preview({ tasks }),
-        status,
-        tap((result) =>
-          assert.deepEqual(result, ["planned", "planned", "planned"])
-        ),
-        () => absent(`${root}/a'b`),
-        () => absent(`${root}/marker`),
-        () => apply({ tasks }),
-        status,
-        tap((result) =>
-          assert.deepEqual(result, ["changed", "changed", "changed"])
-        ),
-        () => `${root}/a'b/message`,
-        textIs(content),
-        () => apply({ tasks }),
-        status,
-        tap((result) => assert.deepEqual(result, ["ok", "ok", "ok"])),
-        () => apply({ tasks: [file(`${root}/a'b/message`, "")] }),
-        () => `${root}/a'b/message`,
-        textIs("")
-      )
+    () => ({
+      tasks: [
+        directory(`${root}/a'b`),
+        file(`${root}/a'b/message`, content),
+        command(`echo ready > "${root}/marker"`, { creates: `${root}/marker` }),
+      ],
+    }),
+    tap(pipe(preview, expectStatus(["planned", "planned", "planned"]))),
+    tap(() => absent(`${root}/a'b`)),
+    tap(() => absent(`${root}/marker`)),
+    tap(pipe(apply, expectStatus(["changed", "changed", "changed"]))),
+    tap(pipe(() => `${root}/a'b/message`, textIs(content))),
+    apply,
+    expectStatus(["ok", "ok", "ok"]),
+    () => ({ tasks: [file(`${root}/a'b/message`, "")] }),
+    apply,
+    () => `${root}/a'b/message`,
+    textIs("")
   );
 test("check, apply, repeat and replace quoted text", pipe(temp, provision));
 
@@ -180,17 +171,13 @@ test(
   pipe(temp, (root) =>
     pipe(
       root,
-      () => [command(`printf x >> "${root}/log"`)],
-      (tasks) =>
-        pipe(
-          tasks,
-          () => preview({ tasks }),
-          () => absent(`${root}/log`),
-          () => apply({ tasks }),
-          () => apply({ tasks }),
-          () => `${root}/log`,
-          textIs("xx")
-        )
+      () => ({ tasks: [command(`printf x >> "${root}/log"`)] }),
+      tap(preview),
+      tap(() => absent(`${root}/log`)),
+      tap(apply),
+      apply,
+      () => `${root}/log`,
+      textIs("xx")
     )
   )
 );
@@ -269,7 +256,9 @@ test(
 );
 
 const copyBinary = (root) =>
-  apply({ tasks: [copy(`${root}/src`, `${root}/app's file`, { mode: "755" })] });
+  apply({
+    tasks: [copy(`${root}/src`, `${root}/app's file`, { mode: "755" })],
+  });
 test(
   "copy repairs permissions and then skips the executable",
   pipe(

@@ -38,20 +38,18 @@ const main = switchCase(
       )
     )
 );
-tryCatch(
-  pipe(
-    () =>
-      parseArgs({
-        allowPositionals: true,
-        options: {
-          check: { type: "boolean" },
-          help: { type: "boolean", short: "h" },
-        },
-      }),
-    main
-  ),
-  (error) => {
-    console.error(error.message);
-    process.exitCode = 1;
-  }
-)();
+const handleError = (error) => {
+  console.error(error.message);
+  process.exitCode = 1;
+};
+
+pipe(
+  {
+    allowPositionals: true,
+    options: {
+      check: { type: "boolean" },
+      help: { type: "boolean", short: "h" },
+    },
+  },
+  tryCatch(pipe(parseArgs, main), handleError)
+);
