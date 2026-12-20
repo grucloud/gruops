@@ -1,6 +1,6 @@
 {
   "name": "gruops",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Declarative host configuration in JavaScript over SSH or locally",
   "type": "module",
   "exports": "./src/index.js",
