@@ -13,8 +13,8 @@ import {
   when,
   isFunction,
   switchCase,
-  identity,
   eq,
+  applyTo,
 } from "riocuru";
 
 export const quote = pipe(
@@ -64,7 +64,7 @@ if [ ! -e "$p" ]; then printf missing; fi`,
         and(get("stdout"), not(check)),
         pipe(
           () => content,
-          when(isFunction, (factory) => factory()),
+          when(isFunction, applyTo()),
           (text) => `set -eu
 ${destination(path)}
 content=${quote(text)}
@@ -126,14 +126,10 @@ export const command = taskOptions(
   pipe(when(isString, objOf("script")), ({ script, creates }) =>
     pipe(
       creates,
-      switchCase(
-        eq(identity, undefined),
-        { name: "command", probe: "" },
-        (path) => ({
-          name: `command creating ${path}`,
-          probe: `if [ -e ${target(path)} ]; then exit 0; fi`,
-        })
-      ),
+      switchCase(eq(undefined), { name: "command", probe: "" }, (path) => ({
+        name: `command creating ${path}`,
+        probe: `if [ -e ${target(path)} ]; then exit 0; fi`,
+      })),
       ({ name, probe }) => ({
         name,
         probe,

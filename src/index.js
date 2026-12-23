@@ -23,6 +23,7 @@ import {
   noop,
   uniq,
   size,
+  all,
 } from "riocuru";
 import { directory, file, command } from "./tasks.js";
 import { httpCheck } from "./http.js";
@@ -56,6 +57,7 @@ const normalizeHost = pipe(
 
 const localExecute = ({ command, input }) =>
   pipe(
+    // eslint-disable-next-line riocuru/prefer-all -- all would await job, whose child is used first
     () => ({ job: exec("sh", command) }),
     tap(({ job }) => {
       job.child.stdin.on("error", noop);
@@ -119,7 +121,7 @@ const runOnHost = (tasks, check) => (host) =>
     switchCase(
       eq(get("host"), "local"),
       () => pipe(local, runTasks(host, tasks, check)),
-      pipe(() => ({ host, run: runTasks(host, tasks, check) }), withRemote)
+      pipe(all({ host, run: () => runTasks(host, tasks, check) }), withRemote)
     )
   );
 const runHosts =

@@ -185,7 +185,7 @@ const fingerprint = pipe(
 const trustedKeys = ({ hostname, port, settings }) =>
   pipe(
     port,
-    switchCase(eq(identity, 22), hostname, () => `[${hostname}]:${port}`),
+    switchCase(eq(22), hostname, () => `[${hostname}]:${port}`),
     (name) =>
       pipe(
         settings,

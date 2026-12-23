@@ -142,7 +142,11 @@ const deploy =
     );
 
 export const systemd = ({ name, executable, unit }) =>
-  pipe(name, tap(assertMatch(/^[a-zA-Z0-9_][a-zA-Z0-9_.-]*$/)), () => ({
-    name: `systemd ${name}.service`,
-    perform: deploy({ name, executable, unit }),
-  }));
+  pipe(
+    name,
+    tap(assertMatch(/^[a-zA-Z0-9_][a-zA-Z0-9_.-]*$/)),
+    all({
+      name: () => `systemd ${name}.service`,
+      perform: pipe(() => ({ name, executable, unit }), deploy),
+    })
+  );

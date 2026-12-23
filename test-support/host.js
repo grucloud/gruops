@@ -8,7 +8,6 @@ import {
   callProp,
   switchCase,
   eq,
-  identity,
   isIn,
   tap,
   tryCatch,
@@ -32,6 +31,7 @@ const rebase = pipe(
 );
 const execute = ({ root, input, script }) =>
   pipe(
+    // eslint-disable-next-line riocuru/prefer-all -- all would await job, whose child is used first
     () => ({ job: exec("sh", ["-c", script], { cwd: root }) }),
     tap(({ job }) => job.child.stdin.end(input)),
     get("job")
@@ -46,7 +46,7 @@ const install = (root) => (files) => (command) =>
       pipe(
         command,
         switchCase(
-          eq(identity, upload),
+          eq(upload),
           () => ({
             root,
             input: files.get(directory + "/input"),
@@ -65,9 +65,9 @@ const install = (root) => (files) => (command) =>
 const respond = ({ state, handler }) =>
   tryCatch(
     switchCase(
-      eq(identity, makeDirectory),
+      eq(makeDirectory),
       () => ({ stdout: directory }),
-      eq(identity, cleanup),
+      eq(cleanup),
       pipe(
         tap(() => state.files.clear()),
         () => ({})
@@ -98,7 +98,7 @@ export const commandHost = ({ t, sudo }) =>
         tap((actual) => {
           assert.equal(
             actual,
-            pipe(sudo, switchCase(Boolean, "sudo -n ", "")) + runScript
+            pipe(sudo, switchCase(Boolean, `sudo -n ${runScript}`, runScript))
           );
           assert.match(files.get(directory + "/task").toString(), /true/);
         }),
