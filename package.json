@@ -39,7 +39,7 @@
   },
   "dependencies": {
     "@grucloud/ssh": "file:../ssh",
-    "riocuru": "^0.10.1"
+    "riocuru": "^0.10.2"
   },
   "devDependencies": {
     "eslint": "^10.0.0",
