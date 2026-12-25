@@ -21,6 +21,7 @@ import {
   filter,
   map,
   includes,
+  isIn,
   or,
   and,
   first,
@@ -207,7 +208,7 @@ const trustedKeys = ({ hostname, port, settings }) =>
         tap((keys) =>
           assert(keys.length, "No trusted Ed25519 host key for " + name)
         ),
-        (keys) => (observed) => keys.includes(observed)
+        isIn
       )
   );
 
