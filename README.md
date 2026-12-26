@@ -147,10 +147,7 @@ The unit should load `EnvironmentFile=/etc/myapp.env`. The check runs on the ser
 
 ## Development
 
-This checkout uses `file:../ssh` until the SSH package is published. Keep the SSH checkout next to GruOps and install its dependencies before running GruOps. The public CLI does not include these local changes.
-
 ```sh
-npm ci --prefix ../ssh
 npm ci
 npx gruops --check examples/local.js
 npm run check
