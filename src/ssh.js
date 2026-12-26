@@ -25,6 +25,7 @@ import {
   or,
   and,
   first,
+  reject,
 } from "riocuru";
 
 const expand = when(
@@ -36,7 +37,7 @@ const readText = pipe(expand, readWithEncoding("utf8"));
 
 const optional = tryCatch(
   readText,
-  switchCase(eq(get("code"), "ENOENT"), "", (error) => Promise.reject(error))
+  switchCase(eq(get("code"), "ENOENT"), "", reject)
 );
 
 const readUInt32BE = (bytes) => (offset) => bytes.readUInt32BE(offset);
