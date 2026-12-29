@@ -26,10 +26,15 @@ import {
   and,
   first,
   reject,
+  match,
+  replace,
+  split,
+  startsWith,
+  trim,
 } from "riocuru";
 
 const expand = when(
-  callProp("startsWith", "~/"),
+  startsWith("~/"),
   (path) => homedir() + path.slice(1)
 );
 
@@ -84,7 +89,7 @@ const privateBlock = pipe(
 );
 
 const openSshKey = pipe(
-  callProp("replace", /-----[^-]+-----/g, ""),
+  replace(/-----[^-]+-----/g, ""),
   (value) => Buffer.from(value, "base64"),
   privateBlock,
   tap((bytes) => assert.equal(bytes.readUInt32BE(0), bytes.readUInt32BE(4))),
@@ -120,13 +125,13 @@ const parseIdentity = pipe(
 );
 
 const lines = pipe(
-  callProp("split", /\r?\n/),
-  map(callProp("trim")),
+  split(/\r?\n/),
+  map(trim),
   filter((line) => /^[^#]/.test(line))
 );
 
 const directive = pipe(
-  callProp("match", /^(\w+)[\s=]+(?:"([^"]*)"|([^#]*))/),
+  match(/^(\w+)[\s=]+(?:"([^"]*)"|([^#]*))/),
   ([, key, quoted, value]) => ({
     key: key.toLowerCase(),
     value: quoted ?? value.trim(),
@@ -144,7 +149,7 @@ const section = (alias) =>
             (s) => {
               s.active = pipe(
                 value,
-                callProp("split", /\s+/),
+                split(/\s+/),
                 or(includes(alias), includes("*"))
               );
             },
@@ -180,7 +185,7 @@ const config = ({ alias, sshConfig }) =>
 const fingerprint = pipe(
   (value) => Buffer.from(value, "base64"),
   (key) => createHash("sha256").update(key).digest("base64"),
-  callProp("replace", /=+$/, ""),
+  replace(/=+$/, ""),
   prepend("SHA256:")
 );
 
@@ -194,13 +199,13 @@ const trustedKeys = ({ hostname, port, settings }) =>
         get("userknownhostsfile", "~/.ssh/known_hosts"),
         readText,
         lines,
-        map(callProp("split", /\s+/)),
+        map(split(/\s+/)),
         filter(
           and(
             eq(get(1), "ssh-ed25519"),
             pipe(
               first,
-              callProp("split", ","),
+              split(","),
               includes(settings.hostkeyalias ?? name)
             )
           )
@@ -236,7 +241,7 @@ const credentials = ({ options, settings }) =>
   );
 
 const destination = ({ host, sshConfig, ...options }) =>
-  pipe(host, callProp("match", /^(?:(.+)@)?([^@]+)$/), ([, user, alias]) => ({
+  pipe(host, match(/^(?:(.+)@)?([^@]+)$/), ([, user, alias]) => ({
     alias,
     user,
     sshConfig,

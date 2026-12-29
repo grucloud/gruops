@@ -5,7 +5,6 @@ import {
   first,
   size,
   tap,
-  callProp,
   isString,
   and,
   get,
@@ -15,12 +14,13 @@ import {
   switchCase,
   eq,
   applyTo,
+  replaceAll,
 } from "riocuru";
 
 export const quote = pipe(
   tap((value) => assert(isString(value), "Expected text")),
   tap((value) => assert(!value.includes("\0"), "NUL in task argument")),
-  callProp("replaceAll", "'", "'\\''"),
+  replaceAll("'", "'\\''"),
   (value) => `'${value}'`
 );
 export const target = pipe(

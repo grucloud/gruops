@@ -12,6 +12,7 @@ import {
   tap,
   tryCatch,
   get,
+  replaceAll,
 } from "riocuru";
 
 const exec = promisify(execFile);
@@ -24,10 +25,10 @@ const upload = runScript + " < " + directory + "/input";
 // Run only the systemd fixture scripts, with all install paths inside the test directory.
 const rebase = pipe(
   callProp("toString"),
-  callProp("replaceAll", "/usr/local/bin/", "./"),
-  callProp("replaceAll", "/etc/systemd/system/", "./"),
-  callProp("replaceAll", "/run/gruops-", "./gruops-"),
-  callProp("replaceAll", "systemctl ", "./systemctl ")
+  replaceAll("/usr/local/bin/", "./"),
+  replaceAll("/etc/systemd/system/", "./"),
+  replaceAll("/run/gruops-", "./gruops-"),
+  replaceAll("systemctl ", "./systemctl ")
 );
 const execute = ({ root, input, script }) =>
   pipe(

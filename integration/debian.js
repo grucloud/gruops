@@ -7,7 +7,7 @@ import { temp } from "../test-support/temp.js";
 import { join } from "node:path";
 import { withClient } from "../src/ssh.js";
 import test from "node:test";
-import { all, callProp, get, pipe, pluck, tap } from "riocuru";
+import { all, callProp, get, pipe, pluck, tap, split, trim } from "riocuru";
 import { run } from "gruops";
 
 const host = "lima-debian";
@@ -26,7 +26,7 @@ const setup = (t) =>
     "test -f /etc/debian_version && mktemp -d /tmp/gruops.XXXXXXXXXX",
     ssh,
     get("stdout"),
-    callProp("trim"),
+    trim,
     tap(assertMatch(/^\/tmp\/gruops\.[a-zA-Z0-9]{10}$/)),
     tap((root) => t.after(() => ssh(`rm -rf -- '${root}'`)))
   );
@@ -144,8 +144,8 @@ echo "$pid"
 systemctl show "$unit" -p InvocationID --value`,
   ssh,
   get("stdout"),
-  callProp("trim"),
-  callProp("split", "\n"),
+  trim,
+  split("\n"),
   ([binary, unit, pid, invocation]) => ({ binary, unit, pid, invocation }),
   tap(({ invocation }) => assert.match(invocation, /^[a-f0-9]{32}$/))
 );

@@ -8,8 +8,8 @@ import {
   tryCatch,
   tap,
   get,
-  callProp,
   switchCase,
+  trim,
 } from "riocuru";
 import { withClient } from "./ssh.js";
 
@@ -50,7 +50,7 @@ const remoteDirectory = ({ execute, run }) =>
     "mktemp -d /tmp/gruops.XXXXXXXXXX",
     execute,
     get("stdout"),
-    callProp("trim"),
+    trim,
     tap(assertMatch(/^\/tmp\/gruops\.[A-Za-z0-9]{10}$/)),
     tryCatch(run, undefined, cleanup(execute))
   );
