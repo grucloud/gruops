@@ -162,7 +162,7 @@ const cliHosts = ({ root, one, two }) =>
   pipe(
     () =>
       writeFile(
-        root + "/config file",
+        `${root}/config file`,
         `Host two
  HostName ${two.hostname}
  Port ${two.port}
@@ -181,13 +181,13 @@ const cliHosts = ({ root, one, two }) =>
     ],
     (hosts) =>
       writeFile(
-        root + "/play.mjs",
+        `${root}/play.mjs`,
         `export default ({command})=>({hosts:${JSON.stringify(
           hosts
         )},tasks:[command("true")]})`
       ),
     () => root,
-    cli(root + "/play.mjs"),
+    cli(`${root}/play.mjs`),
     matches(/^ops@one  changed  command\ntwo  changed  command/)
   )();
 test("SSH keeps config and sudo per host and reports names in order", (t) =>
@@ -262,7 +262,7 @@ const setup = (t) =>
         () => ({ t, root }),
         systemHost,
         play,
-        (source) => writeFile(root + "/play.mjs", source)
+        (source) => writeFile(`${root}/play.mjs`, source)
       )()
     )
   );
@@ -305,7 +305,7 @@ test(
     tap((root) => assert.rejects(pipe(root, deploy()), /systemd demo/)),
     tap(remove("fail")),
     tap(deploy()),
-    events(initial + "reload\nrestart\n")
+    events(`${initial}reload\nrestart\n`)
   )
 );
 
@@ -552,11 +552,11 @@ test(
       tap(put("source", binary)),
       () => ({
         tasks: [
-          file({ path: root + "/config", content, mode: "640" }),
-          copy({ source: root + "/source", path: root + "/dest", mode: "755" }),
+          file({ path: `${root}/config`, content, mode: "640" }),
+          copy({ source: `${root}/source`, path: `${root}/dest`, mode: "755" }),
           command({
             script: `touch "${root}/marker"`,
-            creates: root + "/marker",
+            creates: `${root}/marker`,
           }),
         ],
       }),
@@ -564,9 +564,9 @@ test(
       expectStatus(["changed", "changed", "changed"]),
       () => ({
         tasks: [
-          file(root + "/config", content, { mode: "640" }),
-          copy(root + "/source", root + "/dest", { mode: "755" }),
-          command("exit 1", { creates: root + "/marker" }),
+          file(`${root}/config`, content, { mode: "640" }),
+          copy(`${root}/source`, `${root}/dest`, { mode: "755" }),
+          command("exit 1", { creates: `${root}/marker` }),
         ],
       }),
       apply,

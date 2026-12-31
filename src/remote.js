@@ -2,15 +2,7 @@ import { assertMatch } from "./assertions.js";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import {
-  prepend,
-  pipe,
-  tryCatch,
-  tap,
-  get,
-  switchCase,
-  trim,
-} from "riocuru";
+import { prepend, pipe, tryCatch, tap, get, switchCase, trim } from "riocuru";
 import { withClient } from "./ssh.js";
 
 // Keep playbook content out of process arguments. Only the install step
@@ -20,7 +12,7 @@ const stage =
   (bytes) =>
     pipe(
       name,
-      (file) => ({ from: join(local, file), to: remote + "/" + file }),
+      (file) => ({ from: join(local, file), to: `${remote}/${file}` }),
       tap(({ from }) => writeFile(from, bytes, { mode: 0o600 })),
       upload
     );
@@ -28,7 +20,7 @@ const stage =
 const runScript = ({ context, redirect = "" }) =>
   pipe(
     stage(context, "task"),
-    () => context.shell + " " + context.remote + "/task" + redirect,
+    () => `${context.shell} ${context.remote}/task${redirect}`,
     context.execute
   );
 
@@ -39,7 +31,7 @@ const transport = (context) => ({
       input,
       stage(context, "input"),
       () => script,
-      runScript({ context, redirect: " < " + context.remote + "/input" })
+      runScript({ context, redirect: ` < ${context.remote}/input` })
     ),
 });
 

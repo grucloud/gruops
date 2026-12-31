@@ -42,9 +42,12 @@ if [ -d "$p" ]; then exit 0; fi
   apply: 'mkdir -p "$p"',
 });
 
-const destination = (path) => `p=${target(path)}
+const destination = pipe(
+  target,
+  (path) => `p=${path}
 [ ! -L "$p" ] || exit 2
-if [ -e "$p" ]; then [ -f "$p" ] || exit 2; fi`;
+if [ -e "$p" ]; then [ -f "$p" ] || exit 2; fi`
+);
 
 const writeText = `tmp=$(mktemp "$p.XXXXXXXX")
 trap 'rm -f "$tmp"' EXIT
@@ -56,8 +59,9 @@ const initialFile = ({ path, content, mode = "" }) => ({
   perform: ({ shell, check }) =>
     pipe(
       path,
+      destination,
       (dest) => `set -eu
-${destination(dest)}
+${dest}
 if [ ! -e "$p" ]; then printf missing; fi`,
       shell,
       tap.if(
@@ -65,9 +69,11 @@ if [ ! -e "$p" ]; then printf missing; fi`,
         pipe(
           () => content,
           when(isFunction, applyTo()),
-          (text) => `set -eu
-${destination(path)}
-content=${quote(text)}
+          quote,
+          (text) => ({ text, dest: destination(path) }),
+          ({ text, dest }) => `set -eu
+${dest}
+content=${text}
 mode=${mode}
 ${writeText}
 ln "$tmp" "$p"`,

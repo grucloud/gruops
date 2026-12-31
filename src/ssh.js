@@ -33,10 +33,7 @@ import {
   trim,
 } from "riocuru";
 
-const expand = when(
-  startsWith("~/"),
-  (path) => homedir() + path.slice(1)
-);
+const expand = when(startsWith("~/"), (path) => homedir() + path.slice(1));
 
 const readText = pipe(expand, readWithEncoding("utf8"));
 
@@ -203,16 +200,12 @@ const trustedKeys = ({ hostname, port, settings }) =>
         filter(
           and(
             eq(get(1), "ssh-ed25519"),
-            pipe(
-              first,
-              split(","),
-              includes(settings.hostkeyalias ?? name)
-            )
+            pipe(first, split(","), includes(settings.hostkeyalias ?? name))
           )
         ),
         map(pipe(get(2), fingerprint)),
         tap((keys) =>
-          assert(keys.length, "No trusted Ed25519 host key for " + name)
+          assert(keys.length, `No trusted Ed25519 host key for ${name}`)
         ),
         isIn
       )

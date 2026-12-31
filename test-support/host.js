@@ -18,9 +18,11 @@ import {
 const exec = promisify(execFile);
 const directory = "/tmp/gruops.abcdefghij";
 const makeDirectory = "mktemp -d /tmp/gruops.XXXXXXXXXX";
-const cleanup = "rm -rf -- " + directory;
-const runScript = "sh " + directory + "/task";
-const upload = runScript + " < " + directory + "/input";
+const taskPath = `${directory}/task`;
+const inputPath = `${directory}/input`;
+const cleanup = `rm -rf -- ${directory}`;
+const runScript = `sh ${taskPath}`;
+const upload = `${runScript} < ${inputPath}`;
 
 // Run only the systemd fixture scripts, with all install paths inside the test directory.
 const rebase = pipe(
@@ -41,7 +43,7 @@ const install = (root) => (files) => (command) =>
   pipe(
     command,
     tap(pipe(isIn([runScript, upload]), assert)),
-    () => files.get(directory + "/task"),
+    () => files.get(taskPath),
     rebase,
     (script) =>
       pipe(
@@ -50,13 +52,11 @@ const install = (root) => (files) => (command) =>
           eq(upload),
           () => ({
             root,
-            input: files.get(directory + "/input"),
-            script:
-              "echo upload >> events\n" +
-              script.replace(
-                'cat > "$tmp"',
-                'if [ -e truncate ]; then head -c 1; else cat; fi > "$tmp"'
-              ),
+            input: files.get(inputPath),
+            script: `echo upload >> events\n${script.replace(
+              'cat > "$tmp"',
+              'if [ -e truncate ]; then head -c 1; else cat; fi > "$tmp"'
+            )}`,
           }),
           () => ({ root, input: "", script })
         ),
@@ -101,7 +101,7 @@ export const commandHost = ({ t, sudo }) =>
             actual,
             pipe(sudo, switchCase(Boolean, `sudo -n ${runScript}`, runScript))
           );
-          assert.match(files.get(directory + "/task").toString(), /true/);
+          assert.match(files.get(taskPath).toString(), /true/);
         }),
         () => ({ stdout: "changed" })
       ),
