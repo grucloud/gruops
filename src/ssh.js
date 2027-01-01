@@ -31,6 +31,7 @@ import {
   split,
   startsWith,
   trim,
+  lines,
 } from "riocuru";
 
 const expand = when(startsWith("~/"), (path) => homedir() + path.slice(1));
@@ -121,8 +122,8 @@ const parseIdentity = pipe(
   all({ privateKey: identity, publicKey: createPublicKey })
 );
 
-const lines = pipe(
-  split(/\r?\n/),
+const entriesOf = pipe(
+  lines,
   map(trim),
   filter((line) => /^[^#]/.test(line))
 );
@@ -173,7 +174,7 @@ const config = ({ alias, sshConfig }) =>
       readText,
       pipe(() => "~/.ssh/config", optional)
     ),
-    lines,
+    entriesOf,
     map(directive),
     section(alias),
     get("settings")
@@ -195,7 +196,7 @@ const trustedKeys = ({ hostname, port, settings }) =>
         settings,
         get("userknownhostsfile", "~/.ssh/known_hosts"),
         readText,
-        lines,
+        entriesOf,
         map(split(/\s+/)),
         filter(
           and(
