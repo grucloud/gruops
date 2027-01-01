@@ -11,8 +11,8 @@ import {
   tap,
   map,
   not,
-  isEmpty,
   some,
+  isNotEmpty,
 } from "riocuru";
 import { target, taskOptions } from "./tasks.js";
 
@@ -65,7 +65,7 @@ mv -f "$tmp" "$p"
 `,
 });
 
-const changed = pipe(get("stdout"), not(isEmpty));
+const changed = pipe(get("stdout"), isNotEmpty);
 const transfer =
   ({ shell, upload, check }) =>
   (item) =>
