@@ -271,7 +271,7 @@ const deploy =
   (root) =>
     pipe(root, cli(...args, `${root}/play.mjs`));
 const events = (expected) =>
-  pipe(read("events"), callProp("toString"), assertEqual(expected));
+  pipe(read("events"), String, assertEqual(expected));
 const initial = "upload\nupload\nreload\nenable\nrestart\n";
 test(
   "systemd dry run, binary transfer, repeat, drift and stopped service",

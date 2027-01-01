@@ -5,7 +5,6 @@ import { testServer } from "@grucloud/ssh/test-server";
 import {
   all,
   pipe,
-  callProp,
   switchCase,
   eq,
   isIn,
@@ -26,7 +25,10 @@ const upload = `${runScript} < ${inputPath}`;
 
 // Run only the systemd fixture scripts, with all install paths inside the test directory.
 const rebase = pipe(
-  callProp("toString"),
+  tap((task) => {
+    assert(task, "No task was uploaded");
+  }),
+  String,
   replaceAll("/usr/local/bin/", "./"),
   replaceAll("/etc/systemd/system/", "./"),
   replaceAll("/run/gruops-", "./gruops-"),
