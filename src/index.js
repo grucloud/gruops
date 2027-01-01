@@ -19,11 +19,11 @@ import {
   switchCase,
   identity,
   not,
-  callProp,
   noop,
   uniq,
   size,
   all,
+  flatten,
 } from "riocuru";
 import { directory, file, command } from "./tasks.js";
 import { httpCheck } from "./http.js";
@@ -140,7 +140,7 @@ const runHosts =
         )
       ),
       map.pool(concurrency, runOnHost(tasks, override ?? check)),
-      callProp("flat")
+      flatten
     );
 
 export const run = ({ check } = {}) =>
