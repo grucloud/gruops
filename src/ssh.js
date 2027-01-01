@@ -111,7 +111,7 @@ const openSshKey = pipe(
 
 const parseIdentity = pipe(
   switchCase(
-    callProp("includes", "BEGIN OPENSSH PRIVATE KEY"),
+    includes("BEGIN OPENSSH PRIVATE KEY"),
     openSshKey,
     createPrivateKey
   ),
